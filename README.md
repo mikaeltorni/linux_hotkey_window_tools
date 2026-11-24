@@ -1,6 +1,27 @@
-# Linux Hotkey Window Tools
+# Linux Hotkey Window Tools — GNOME pointer move and resize
 
-> Part of [installation_scripts](https://github.com/mikaeltorni/installation_scripts) — the master installer that orchestrates a productivity-focused Ubuntu 24.04 desktop setup. Tested on Ubuntu 24.04.4 LTS.
+Linux Hotkey Window Tools is a GNOME pointer move and resize extension for users who want
+hold-to-act shortcuts for positioning and scaling the focused window.
+
+[![Last commit: 2026-11-14](docs/badges/last-commit.svg)](https://github.com/mikaeltorni/linux_hotkey_window_tools/commits/master) [![Commits in 30 days: 4 as of 2026-11-25](docs/badges/commit-activity.svg)](https://github.com/mikaeltorni/linux_hotkey_window_tools/graphs/commit-activity) [![Open issues: 0 as of 2026-11-25](docs/badges/issues.svg)](https://github.com/mikaeltorni/linux_hotkey_window_tools/issues)
+
+Activity snapshot from GitHub’s default branch on 2026-11-25.
+
+[Installation](#installation) · [Configuration](#configuration) · [Deployment](#deployment) · [Installer commands](#installer-lifecycle) · [MIT license](LICENSE.md)
+
+## Quick start
+
+Run as the desktop user in GNOME. The selected components configure the move and resize shortcuts.
+
+```bash
+bash install.sh --list-components
+bash install.sh --select move_hotkey,resize_hotkey
+bash install.sh --detect
+```
+
+The Ubuntu 24.04.5 GNOME 46 X11 workstation VM detected the selected defaults and an active move/resize extension.
+
+[Installation Scripts](https://github.com/mikaeltorni/installation_scripts) can also run this installer as part of the Ubuntu setup chain.
 
 A standalone GNOME Shell extension that adds two pointer-driven, hold-to-act
 window hotkeys, plus a one-shot launcher that opens a terminal and sorts it into
