@@ -336,15 +336,11 @@ function finishCenterScaleFromPoll(state, reason) {
 /**
  * Begin scaling the focused window about its center with the pointer.
  *
- * Pins the window's current center in place and warps the pointer to the
- * window's bottom-right corner, then installs a periodic timeout
- * (POINTER_POLL_INTERVAL_MS) that resizes the window to track the pointer's
- * offset from that center on both axes: the window's half width follows
- * |pointerX - centerX| and its half height follows |pointerY - centerY|.
- * Because the pointer starts half a frame away from the center on each axis,
- * the window keeps its current size when the resize begins and only changes
- * once the pointer moves — outward to enlarge, back toward the center to
- * shrink, on both axes independently and simultaneously. The size is clamped to
+ * Pins the window's current center and requests a pointer warp to the
+ * bottom-right corner. The first polled pointer position anchors the gesture,
+ * so the frame stays in place even if the desktop leaves the pointer where it
+ * was. The window grows with movement to the right and down, and shrinks with
+ * movement back toward the center of the virtual frame. The size is clamped to
  * MIN_WINDOW_WIDTH/HEIGHT and to the largest extent that keeps the window
  * inside the work area around that fixed center.
  *
@@ -356,13 +352,13 @@ function finishCenterScaleFromPoll(state, reason) {
  * never outlive its gesture. No-ops when the focused window cannot be
  * move/resized. Errors are logged.
  *
- * @param {{timeoutId: ?number, window: ?Meta.Window, centerX: number,
- *   centerY: number, armed: boolean, buttonWasHeld: boolean,
- *   startedAt: number}} state Center scale state to populate.
- * @returns {void}
+ * Parameters: state - center scale state with the window, position and gesture guards.
+ * Returns: None.
  */
 function startCenterScale(state) {
+  print(`state=${state}`);
   if (!state) {
+    print(undefined);
     return;
   }
 
@@ -370,12 +366,14 @@ function startCenterScale(state) {
   // stack a second 8ms resize timeout on top of the active gesture.
   if (state.timeoutId) {
     logger.debug('startCenterScale: scale already active; ignoring re-trigger');
+    print(undefined);
     return;
   }
 
   const win = getFocusWindow();
   if (!canMoveResizeWindow(win)) {
     logger.debug('startCenterScale: focused window cannot be resized; ignoring');
+    print(undefined);
     return;
   }
 
@@ -397,18 +395,16 @@ function startCenterScale(state) {
     // Reference point for the arming grace period below.
     state.startedAt = GLib.get_monotonic_time();
     raiseWindow(win);
-    // Warp the pointer to the window's bottom-right corner rather than its
-    // center. Because the size tracks twice the pointer's offset from the
-    // pinned center (width = 2 * |pointerX - centerX|), placing the pointer
-    // half a frame away on each axis makes the initial computed size equal the
-    // window's current size, so initiating a resize no longer snaps the window
-    // down to the minimum — it stays put until the pointer actually moves.
+    // Use the bottom-right corner where the backend supports pointer warping.
     warpPointer(
       state.centerX + Math.round(frame.width / 2),
       state.centerY + Math.round(frame.height / 2),
     );
     logger.info(`center scale started; center pinned at ${state.centerX},${state.centerY}`);
 
+    let anchor = null;
+    let previousX;
+    let previousY;
     state.timeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, POINTER_POLL_INTERVAL_MS, () => {
       if (!state || !state.window) {
         return GLib.SOURCE_REMOVE;
@@ -451,11 +447,20 @@ function startCenterScale(state) {
         return finishCenterScaleFromPoll(state, 'no hold detected');
       }
 
-      // The window spans twice the pointer's offset from the pinned center on
-      // each axis, so moving the pointer outward grows it and moving it back
-      // shrinks it, horizontally and vertically at once.
-      let width = 2 * Math.abs(pointerX - state.centerX);
-      let height = 2 * Math.abs(pointerY - state.centerY);
+      if (anchor === null) {
+        anchor = {x: pointerX, y: pointerY};
+        previousX = pointerX;
+        previousY = pointerY;
+      }
+      if (pointerX === previousX && pointerY === previousY) {
+        return GLib.SOURCE_CONTINUE;
+      }
+      previousX = pointerX;
+      previousY = pointerY;
+
+      // Apply movement from the observed start to the original dimensions.
+      let width = Math.abs(frame.width + 2 * (pointerX - anchor.x));
+      let height = Math.abs(frame.height + 2 * (pointerY - anchor.y));
 
       // Largest half-size that keeps the window inside the work area while its
       // center stays fixed, so growing never nudges the pinned center.
@@ -477,6 +482,7 @@ function startCenterScale(state) {
   } catch (error) {
     logger.error(`failed to start center scale: ${error}`);
   }
+  print(undefined);
 }
 
 /**
