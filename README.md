@@ -200,6 +200,20 @@ python3 -m pytest tests/ -q
 sudo bash install.sh
 ```
 
+### Check live X11 resize behavior
+
+With the extension active on a disposable Ubuntu X11 VM, run the regression
+from the desktop session or with its X11 display and authority in the
+environment. The check uses the default Alt+Super+E binding, `xdotool`,
+`xwininfo`, `xprop`, and Python 3 with GTK 3 bindings.
+
+```bash
+HWT_VM_TEST=1 python3 tests/check_vm_resize.py
+```
+
+The test opens its own GTK window and measures its geometry before motion,
+during resize, and after releasing Super.
+
 ## Detect, reconfigure, and uninstall
 
 This installer tracks what it has installed and can re-apply or remove it, so you
@@ -237,7 +251,9 @@ Hold Alt+Super+W and move the pointer. Release Super to finish moving the window
 
 ### How do I resize around the window center?
 
-Hold Alt+Super+E and move the pointer closer to or farther from the center. Release Super when the window is the size you want.
+Hold Alt+Super+E. The window keeps its size until you move the pointer. Move
+right or down to grow along that axis, then back toward the center to shrink.
+Release Super when the window is the size you want.
 
 ### Can I configure my own move and resize shortcuts?
 
