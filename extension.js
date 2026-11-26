@@ -356,13 +356,13 @@ function finishCenterScaleFromPoll(state, reason) {
  * never outlive its gesture. No-ops when the focused window cannot be
  * move/resized. Errors are logged.
  *
- * @param {{timeoutId: ?number, window: ?Meta.Window, centerX: number,
- *   centerY: number, armed: boolean, buttonWasHeld: boolean,
- *   startedAt: number}} state Center scale state to populate.
- * @returns {void}
+ * Parameters: state - center scale state with the window, position and gesture guards.
+ * Returns: None.
  */
 function startCenterScale(state) {
+  print(`state=${state}`);
   if (!state) {
+    print(undefined);
     return;
   }
 
@@ -370,12 +370,14 @@ function startCenterScale(state) {
   // stack a second 8ms resize timeout on top of the active gesture.
   if (state.timeoutId) {
     logger.debug('startCenterScale: scale already active; ignoring re-trigger');
+    print(undefined);
     return;
   }
 
   const win = getFocusWindow();
   if (!canMoveResizeWindow(win)) {
     logger.debug('startCenterScale: focused window cannot be resized; ignoring');
+    print(undefined);
     return;
   }
 
@@ -477,6 +479,7 @@ function startCenterScale(state) {
   } catch (error) {
     logger.error(`failed to start center scale: ${error}`);
   }
+  print(undefined);
 }
 
 /**
