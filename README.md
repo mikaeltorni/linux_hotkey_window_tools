@@ -1,5 +1,9 @@
 # Linux Hotkey Window Tools — GNOME pointer move and resize
 
+This repository is part of [Mt_stack](https://github.com/mikaeltorni/mt_stack), a collection of independent Linux setup projects.
+
+The `open_kitty_sort_hotkey` component uses Kitty. The public Mt_stack workstation installer installs the Kitty package component when needed and uses an existing installation when available. Automatic Window Tiling supplies the sort accelerator for the optional window-sorting integration. [Linux Installations Setup](https://github.com/mikaeltorni/linux_installations_setup) · [Automatic Window Tiling](https://github.com/mikaeltorni/linux_automatic_window_tiling)
+
 Linux Hotkey Window Tools is a GNOME pointer move and resize extension for users who want
 hold-to-act shortcuts for positioning and scaling the focused window.
 
