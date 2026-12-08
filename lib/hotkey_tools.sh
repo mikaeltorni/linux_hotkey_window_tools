@@ -16,6 +16,8 @@
 #   hotkey_tools_set_strv_value    - set an extension schema key to one accelerator.
 #   remove_strv_value              - drop a value from a gsettings string-array key.
 #   install_extension_core         - copy/compile/enable the extension (always).
+#   due_write_disable_user_extensions - write disable-user-extensions=false unless
+#                                     DISABLE_USER_EXTENSIONS=off (invalid rejected).
 #   resolve_hotkey_spec            - choose a friendly hotkey spec (env/prompt/default).
 #   release_conflicting_bindings   - free GNOME defaults that shadow an accelerator.
 #   apply_hotkey                   - resolve, convert, set, and de-conflict one hotkey.
@@ -102,12 +104,39 @@ append_strv_value() {
   run_as_target gsettings set "$schema" "$key" "$new_value"
 }
 
+# due_write_disable_user_extensions — write
+# `gsettings set org.gnome.shell disable-user-extensions false` for the target
+# user, honoring the DISABLE_USER_EXTENSIONS installer env option: on (the
+# default when unset) performs the write; off skips the write with a log line;
+# any other value is rejected and nothing is written.
+# Arguments: none.
+# Returns: 0 when the write ran or was skipped; 2 when DISABLE_USER_EXTENSIONS
+#   has an invalid value; otherwise the gsettings exit status.
+due_write_disable_user_extensions() {
+  local requested_state="${DISABLE_USER_EXTENSIONS:-on}"
+  case "$requested_state" in
+    on)
+      run_as_target gsettings set org.gnome.shell disable-user-extensions false
+      ;;
+    off)
+      install_log_info "DISABLE_USER_EXTENSIONS=off: skipping org.gnome.shell disable-user-extensions=false write"
+      return 0
+      ;;
+    *)
+      install_log_error "invalid DISABLE_USER_EXTENSIONS value '$requested_state' (expected on or off); nothing written"
+      return 2
+      ;;
+  esac
+}
+
 # Install the extension files, compile its schema, and enable it. This is the
 # always-run core: it does not depend on any selected hotkey component, so the
 # extension is present and active even when the user deselects every hotkey.
-# Arguments: none. Returns: 0 on success; 1 when glib-compile-schemas is absent.
+# Arguments: none. Returns: 0 on success; 1 when glib-compile-schemas is absent;
+#   the gsettings status when the disable-user-extensions write fails; 2 when
+#   DISABLE_USER_EXTENSIONS has an invalid value.
 install_extension_core() {
-  local source_dir
+  local source_dir rc=0
   source_dir="$(cd "$HOTKEY_TOOLS_LIB_DIR/.." && pwd)"
   EXTENSION_TARGET_DIR="$TARGET_HOME/.local/share/gnome-shell/extensions/$EXTENSION_ID"
   EXTENSION_SCHEMA_DIR="$EXTENSION_TARGET_DIR/schemas"
@@ -135,7 +164,11 @@ install_extension_core() {
   fi
 
   install_log_info "enabling extension $EXTENSION_ID"
-  run_as_target gsettings set org.gnome.shell disable-user-extensions false
+  due_write_disable_user_extensions || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    install_log_error "install_extension_core: disable-user-extensions write failed (rc=$rc)"
+    return "$rc"
+  fi
   append_strv_value org.gnome.shell enabled-extensions "$EXTENSION_ID"
   # Best-effort in-place enable, dispatched in the BACKGROUND so it can never
   # block the installer. `gnome-extensions enable` is a synchronous D-Bus call
