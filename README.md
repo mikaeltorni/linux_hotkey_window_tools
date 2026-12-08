@@ -17,8 +17,17 @@ hold-to-act shortcuts for positioning and scaling the focused window.
 
 Run as the desktop user in GNOME. The selected components configure the move and resize shortcuts.
 
+Clone the repository and list its installer components:
+
 ```bash
+git clone https://github.com/mikaeltorni/linux_hotkey_window_tools.git
+cd linux_hotkey_window_tools
 bash install.sh --list-components
+```
+
+Apply the selected components in the target GNOME session and check the result:
+
+```bash
 bash install.sh --select move_hotkey,resize_hotkey
 bash install.sh --detect
 ```
