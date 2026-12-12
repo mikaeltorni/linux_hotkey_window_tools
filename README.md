@@ -176,7 +176,10 @@ seconds (default `2`) for the new window to map, then simulates the window-sort
 hotkey. With `xdotool` (X11) it polls for the new kitty window and fires the sort
 the instant it appears — the 2 s is only the upper bound, not a fixed delay. The
 sort accelerator is resolved from `OPEN_KITTY_SORT_HOTKEY`, else the
-`automatic-window-tiling@local` extension's configured binding, else `<Super>t`.
+`automatic-window-tiling@local` extension's configured binding (preferring the
+plain non-Alt combo, which always sorts windows by their ID top-left to
+top-right; the Alt combos are the extension's legacy cycling order), else
+`<Super>t`.
 Simulation uses `xdotool` when available (X11); without a key simulator the
 terminal still opens and the sort is skipped with a logged message (for example
 on a clean Wayland install — install `ydotool` with uinput access there to enable

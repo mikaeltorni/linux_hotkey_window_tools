@@ -17,7 +17,9 @@
 #   OPEN_KITTY_SORT_HOTKEY  - accelerator to simulate as the "sort" trigger
 #                             (friendly "super+t" or GTK "<Super>t"). When unset
 #                             the automatic-window-tiling extension's configured
-#                             binding is read, falling back to "<Super>t".
+#                             binding is read, preferring the plain (non-Alt)
+#                             combo that sorts by window ID, falling back to
+#                             "<Super>t".
 #   OPEN_KITTY_SORT_DELAY   - maximum seconds to wait for the new kitty window
 #                             to map before triggering the sort (default 2).
 #                             With xdotool the sort fires the instant the window
