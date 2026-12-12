@@ -146,8 +146,13 @@ the chord you chose.
 ### Adjusting a binding later
 
 The two pointer hotkeys live in the extension schema
-(`schemas/org.gnome.shell.extensions.window-move-resize.gschema.xml`). Override
-them per user with `gsettings` at any time:
+`org.gnome.shell.extensions.window-move-resize` (source:
+`schemas/org.gnome.shell.extensions.window-move-resize.gschema.xml`). Note the
+schema ships with **empty defaults** (`[]` for both
+`drag-active-window-with-pointer` and `scale-active-window-from-center`) — the
+shown defaults `alt+super+w` / `alt+super+e` are written by the installer, so a
+manual `gsettings reset` clears them and the gestures stop until you set them
+again. Override them per user at any time:
 
 ```bash
 gsettings set org.gnome.shell.extensions.window-move-resize \
@@ -175,7 +180,40 @@ sort accelerator is resolved from `OPEN_KITTY_SORT_HOTKEY`, else the
 Simulation uses `xdotool` when available (X11); without a key simulator the
 terminal still opens and the sort is skipped with a logged message (for example
 on a clean Wayland install — install `ydotool` with uinput access there to enable
-the auto-sort).
+the auto-sort). The helper script and support libs deploy to
+`~/.local/bin/open-kitty-and-sort.sh` and
+`~/.local/share/linux_hotkey_window_tools/lib/`.
+
+### System settings the installer touches
+
+- `org.gnome.shell enabled-extensions` gains `window-move-resize@local`;
+  `org.gnome.shell disable-user-extensions` is set to `false` unless
+  `DISABLE_USER_EXTENSIONS=off`.
+- The open-kitty-sort custom keybinding at
+  `/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/open-kitty-sort/`
+  (keys `name`/`command`/`binding`, default binding `<Super>less`), registered
+  in the `custom-keybindings` list.
+- Conflict release scans `gsettings list-recursively` over
+  `org.gnome.desktop.wm.keybindings`, `org.gnome.shell.keybindings`,
+  `org.gnome.mutter.keybindings`, `org.gnome.mutter.wayland.keybindings`, and
+  `org.gnome.settings-daemon.plugins.media-keys`, and unbinds only the GNOME
+  defaults that collide with your chosen chords.
+
+### `hwt-tools` CLI reference
+
+Installed to `~/.local/bin/hwt-tools`:
+
+| Subcommand | Effect |
+| --- | --- |
+| `hwt-tools gsettings-strv append\|remove <value>` | Edit a gsettings string array (`CURRENT="['a']" …`). |
+| `hwt-tools accelerator <modifier+…+key>` | Convert a friendly spec (`alt+super+w`) to a GTK accelerator (`<Alt><Super>W`). |
+| `hwt-tools conflicts <target-accelerator>` | List GNOME bindings colliding with the target. |
+| `hwt-tools conflict-candidates` | List all scannable binding candidates. |
+| `hwt-tools tiling resolve\|xdotool-spec\|convert <accel>\|trigger` | Resolve the automatic-window-tiling sort accelerator, convert it to an xdotool spec, or trigger the sort via xdotool. |
+
+Other environment overrides: `HWT_VM_TEST=1` for the live X11 resize check,
+`OPEN_KITTY_SORT_DELAY` (default 2 s), `OPEN_KITTY_SORT_HOTKEY` (fallback
+chain: env → `automatic-window-tiling@local` binding → `<Super>t`).
 
 ## Project Structure
 
