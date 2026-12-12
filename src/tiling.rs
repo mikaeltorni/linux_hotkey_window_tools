@@ -1,4 +1,8 @@
 //! Resolve and trigger the automatic-window-tiling Super+T hotkey.
+//!
+//! The tiling extension registers Alt variants as legacy cycling combos, so
+//! resolution prefers the first configured accelerator without Alt/Mod1: the
+//! plain combo that always sorts windows by their ID.
 
 use crate::logging;
 use std::env;
@@ -25,12 +29,54 @@ fn dirs_home() -> PathBuf {
 }
 
 fn first_quoted_gsettings_value(raw: &str) -> String {
-    let mut parts = raw.splitn(3, '\'');
-    parts.next();
-    parts.next().unwrap_or("").trim().to_string()
+    quoted_gsettings_values(raw).into_iter().next().unwrap_or_default()
+}
+
+/// Extract every quoted entry of a GVariant string-array literal.
+///
+/// Parameters: raw - raw `gsettings get` output such as `['<Super>t', ...]`.
+/// Returns: the quoted values in order, empty when none are present.
+fn quoted_gsettings_values(raw: &str) -> Vec<String> {
+    let mut values = Vec::new();
+    let mut rest = raw;
+    while let Some(start) = rest.find('\'') {
+        rest = &rest[start + 1..];
+        match rest.find('\'') {
+            Some(end) => {
+                values.push(rest[..end].trim().to_string());
+                rest = &rest[end + 1..];
+            }
+            None => break,
+        }
+    }
+    values
+}
+
+/// Pick the plain sort combo from a GVariant accelerator array.
+///
+/// The tiling extension registers Alt variants as the legacy cycling combos,
+/// so the sort trigger must be the first entry without Alt/Mod1; when every
+/// entry has Alt, fall back to the first entry.
+///
+/// Parameters: raw - raw `gsettings get` output of the tiling key.
+/// Returns: the selected accelerator, empty when the array has no entries.
+fn select_sort_accelerator(raw: &str) -> String {
+    let values = quoted_gsettings_values(raw);
+    values
+        .iter()
+        .find(|value| {
+            let lower = value.to_lowercase();
+            !lower.contains("<alt>") && !lower.contains("<mod1>")
+        })
+        .or_else(|| values.first())
+        .cloned()
+        .unwrap_or_default()
 }
 
 /// Return the GTK accelerator for the automatic-window-tiling sort action.
+///
+/// Prefers the first configured combo without Alt, because Alt combos select
+/// the extension's legacy cycling order instead of the plain ID sort.
 pub fn resolve_sort_accelerator() -> String {
     let override_accel = env::var(ENV_SORT_HOTKEY).unwrap_or_default();
     let override_accel = override_accel.trim();
@@ -50,7 +96,7 @@ pub fn resolve_sort_accelerator() -> String {
             .output();
         if let Ok(output) = output {
             let raw = String::from_utf8_lossy(&output.stdout);
-            let first = first_quoted_gsettings_value(raw.trim());
+            let first = select_sort_accelerator(raw.trim());
             if !first.is_empty() {
                 return first;
             }
@@ -161,5 +207,20 @@ mod tests {
     fn first_quoted_extracts_first_entry() {
         assert_eq!(first_quoted_gsettings_value("['<Super>t']"), "<Super>t");
         assert_eq!(first_quoted_gsettings_value("[]"), "");
+    }
+
+    #[test]
+    fn select_sort_skips_alt_legacy_combos() {
+        assert_eq!(
+            select_sort_accelerator(
+                "['<Super>t', '<Control><Super>t', '<Super><Alt>t', '<Control><Super><Alt>t']"
+            ),
+            "<Super>t"
+        );
+        assert_eq!(
+            select_sort_accelerator("['<Super><Alt>t', '<Control><Mod1>t']"),
+            "<Super><Alt>t"
+        );
+        assert_eq!(select_sort_accelerator("[]"), "");
     }
 }
