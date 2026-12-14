@@ -64,6 +64,11 @@ Both features were previously part of the `linux_hotkey_setup`
 installed on their own. `linux_hotkey_setup` installs this repository by default
 when it sits beside it in the projects directory.
 
+## Requirements
+
+- **Tested on:** Ubuntu 24.04.5 LTS (x86_64) with GNOME Shell 46 on X11 — the workstation VM used for verification.
+- GNOME Shell 45–50 (extension `metadata.json`) and `xdotool` on X11 for the pointer-driven tools
+
 ## Repository dependencies
 
 This repository installs and runs **standalone** — it has **no** dependency on
