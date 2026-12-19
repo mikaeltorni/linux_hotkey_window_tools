@@ -16,8 +16,12 @@
  *
  * Components:
  *   - startPointerDrag()/stopPointerDrag(): Pointer-driven window dragging.
+ *     startPointerDrag() arms the state via beginPointerDrag() and its poll
+ *     moves the window through moveDraggedWindow().
  *   - startCenterScale()/stopCenterScale(): Pointer-driven scaling about the
- *     window center, keeping the center pinned in place.
+ *     window center, keeping the center pinned in place. startCenterScale()
+ *     arms the state via beginCenterScale() and its poll resizes through
+ *     resizeWindowFromCenter().
  *   - WindowMoveResizeExtension: Extension lifecycle (enable/disable).
  */
 import Meta from 'gi://Meta';
@@ -155,6 +159,66 @@ function finishPointerDragFromPoll(state, reason) {
 }
 
 /**
+ * Populate the drag state for `win` and return the pointer modifier mask.
+ *
+ * Prepares the window, records the pointer-to-frame offset, the seen button
+ * hold, and the gesture start time, then logs the start.
+ *
+ * @param {{timeoutId: ?number, window: ?Meta.Window, pointerX: number,
+ *   pointerY: number, armed: boolean, buttonHeld: boolean, startedAt: number}}
+ *   state Pointer drag state to populate.
+ * @param {Meta.Window} win Focused window that can be moved.
+ * @returns {number} The modifier mask from global.get_pointer() at the chord.
+ */
+function beginPointerDrag(state, win) {
+  prepareWindowForMoveResize(win);
+  state.window = win;
+  const [pointerX, pointerY, startMods] = global.get_pointer();
+  const frame = win.get_frame_rect();
+  state.pointerX = pointerX - frame.x;
+  state.pointerY = pointerY - frame.y;
+  // A click ends the drag on the button's *release*, so a press has to be seen
+  // first — including one already held when the drag started.
+  state.buttonHeld = (startMods & DRAG_BUTTON_MASK) !== 0;
+  // Reference point for the arming grace period in the poll.
+  state.startedAt = GLib.get_monotonic_time();
+  logger.info('pointer drag started');
+  return startMods;
+}
+
+/**
+ * Move the dragged window to the pointer, clamped into the destination work area.
+ *
+ * Clamps against the work area of the monitor under the *pointer*, not the one
+ * the window currently sits on: clamping against the window's own monitor pins
+ * it at that monitor's edge and the drag can never cross to another screen.
+ * A window larger than the destination work area has a negative clamp range,
+ * so it is aligned to the top-left corner instead of pushed off-screen.
+ *
+ * @param {Meta.Window} win Dragged window.
+ * @param {{pointerX: number, pointerY: number}} state Drag state with the
+ *   pointer-to-frame offset.
+ * @param {number} pointerX Current pointer x.
+ * @param {number} pointerY Current pointer y.
+ * @returns {void}
+ */
+function moveDraggedWindow(win, state, pointerX, pointerY) {
+  const workArea = getWorkAreaAt(win, pointerX, pointerY);
+  if (!workArea) {
+    return;
+  }
+  let newX = pointerX - state.pointerX;
+  let newY = pointerY - state.pointerY;
+  const frameRect = win.get_frame_rect();
+  const maxX = workArea.x + workArea.width - frameRect.width;
+  const maxY = workArea.y + workArea.height - frameRect.height;
+  newX = maxX < workArea.x ? workArea.x : Math.max(workArea.x, Math.min(newX, maxX));
+  newY = maxY < workArea.y ? workArea.y : Math.max(workArea.y, Math.min(newY, maxY));
+  win.move_frame(true, newX, newY);
+  raiseWindow(win);
+}
+
+/**
  * Begin dragging the focused window with the pointer.
  *
  * Records the pointer-to-frame offset and installs a periodic timeout
@@ -175,10 +239,9 @@ function startPointerDrag(state) {
     return;
   }
 
-  // Never stack a second drag on top of a live one. Re-entry (e.g. spamming
-  // the chord) would orphan the previous timeout — it keeps running because
-  // state.window is still set — and every leaked 8ms source calls move_frame()
-  // + raiseWindow(), piling up until the shell is overwhelmed and crashes.
+  // Never stack a second drag on top of a live one: re-entry would orphan the
+  // previous timeout, and every leaked 8ms source piles up move_frame() +
+  // raiseWindow() calls until the shell crashes.
   if (state.timeoutId) {
     logger.debug('startPointerDrag: drag already active; ignoring re-trigger');
     return;
@@ -191,37 +254,20 @@ function startPointerDrag(state) {
   }
 
   try {
-    prepareWindowForMoveResize(win);
-    state.window = win;
-    const [pointerX, pointerY, startMods] = global.get_pointer();
-    const frame = win.get_frame_rect();
-    state.pointerX = pointerX - frame.x;
-    state.pointerY = pointerY - frame.y;
+    const startMods = beginPointerDrag(state, win);
     // Arm the Super-release exit from the modifier state at the instant the
-    // chord fired, not from the first poll 8ms later. Waiting for the poll lost
-    // the race whenever the chord was released inside that window: state.armed
-    // stayed false, the Super exit never engaged, and the window followed the
-    // pointer with no way to stop it.
+    // chord fired, not from the first poll 8ms later: waiting for the poll lost
+    // the race whenever the chord was released inside that window.
     state.armed = (startMods & SUPER_HELD_MASK) !== 0;
-    // A click ends the drag on the button's *release*, so a press has to be seen
-    // first — including one already held when the drag started.
-    state.buttonHeld = (startMods & DRAG_BUTTON_MASK) !== 0;
-    // Reference point for the arming grace period below.
-    state.startedAt = GLib.get_monotonic_time();
-    logger.info('pointer drag started');
 
-    // Start a timeout to handle the drag.
     state.timeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, POINTER_POLL_INTERVAL_MS, () => {
       if (!state || !state.window) {
         return GLib.SOURCE_REMOVE;
       }
-
       const win = state.window;
       const [pointerX, pointerY, mods] = global.get_pointer();
 
-      // The drag is "while held": end the moment the Super key is let go (after
-      // it has been seen held). Without this the window keeps tracking the
-      // pointer forever, since the only other exit is a left-button release.
+      // The drag is "while held": end the moment the Super key is let go.
       const superHeld = (mods & SUPER_HELD_MASK) !== 0;
       if (superHeld) {
         state.armed = true;
@@ -229,12 +275,8 @@ function startPointerDrag(state) {
         return finishPointerDragFromPoll(state, 'Super released');
       }
 
-      // Click-to-drop is decided here, from the polled button mask, and not by
-      // the stage 'captured-event' handler alone: that handler never receives
-      // the BUTTON_RELEASE of a click that lands on an application window, so
-      // relying on it left the window glued to the pointer after the click was
-      // already let go. Ending on release (not press) keeps the documented
-      // gesture: press the button, then let go to drop the window.
+      // Click-to-drop ends on the button's release, decided from the polled
+      // mask: the stage never sees a release that lands on an application window.
       const buttonHeld = (mods & DRAG_BUTTON_MASK) !== 0;
       if (buttonHeld) {
         state.buttonHeld = true;
@@ -242,39 +284,13 @@ function startPointerDrag(state) {
         return finishPointerDragFromPoll(state, 'left button released');
       }
 
-      // Neither exit ever armed: no hold has been observed since the drag
-      // started, so nothing that follows could ever end it. Stop rather than
-      // drag the window around forever.
+      // Neither exit ever armed: stop rather than drag the window forever.
       const heldFor = GLib.get_monotonic_time() - state.startedAt;
       if (!state.armed && !state.buttonHeld && heldFor > GESTURE_ARM_GRACE_MS * 1000) {
         return finishPointerDragFromPoll(state, 'no hold detected');
       }
 
-      let newX = pointerX - state.pointerX;
-      let newY = pointerY - state.pointerY;
-
-      // Clamp to the work area of the monitor under the *pointer*, not the one
-      // the window currently sits on. Clamping against the window's own monitor
-      // pins it at that monitor's edge and the drag can never cross to another
-      // screen; following the pointer's monitor lets the window move across
-      // monitors and still land fully inside the destination's work area.
-      const workArea = getWorkAreaAt(win, pointerX, pointerY);
-      if (!workArea) {
-        return GLib.SOURCE_CONTINUE;
-      }
-
-      // A window larger than the destination work area has a negative clamp
-      // range; align it to the top-left corner instead of letting the inverted
-      // min/max push it off-screen on a smaller monitor.
-      const frameRect = win.get_frame_rect();
-      const maxX = workArea.x + workArea.width - frameRect.width;
-      const maxY = workArea.y + workArea.height - frameRect.height;
-      newX = maxX < workArea.x ? workArea.x : Math.max(workArea.x, Math.min(newX, maxX));
-      newY = maxY < workArea.y ? workArea.y : Math.max(workArea.y, Math.min(newY, maxY));
-
-      win.move_frame(true, newX, newY);
-      raiseWindow(win);
-
+      moveDraggedWindow(win, state, pointerX, pointerY);
       return GLib.SOURCE_CONTINUE;
     });
   } catch (error) {
@@ -334,6 +350,105 @@ function finishCenterScaleFromPoll(state, reason) {
 }
 
 /**
+ * Populate the center scale state for `win` and return the frame and pointer mods.
+ *
+ * Pins the window's current center, records the seen button hold and the
+ * gesture start time, raises the window, warps the pointer to the bottom-right
+ * corner, and logs the start.
+ *
+ * @param {{timeoutId: ?number, window: ?Meta.Window, centerX: number,
+ *   centerY: number, armed: boolean, buttonWasHeld: boolean, startedAt: number}}
+ *   state Center scale state to populate.
+ * @param {Meta.Window} win Focused window that can be resized.
+ * @returns {{frame: Object, startMods: number}} The window frame rect at the
+ *   chord and the modifier mask from global.get_pointer().
+ */
+function beginCenterScale(state, win) {
+  prepareWindowForMoveResize(win);
+  const frame = win.get_frame_rect();
+  const [, , startMods] = global.get_pointer();
+  state.window = win;
+  state.centerX = Math.round(frame.x + frame.width / 2);
+  state.centerY = Math.round(frame.y + frame.height / 2);
+  // Scaling ends on a button *press*, so only a fresh press counts: a button
+  // already down when scaling started must be released first.
+  state.buttonWasHeld = (startMods & ANY_BUTTON_MASK) !== 0;
+  // Reference point for the arming grace period in the poll.
+  state.startedAt = GLib.get_monotonic_time();
+  raiseWindow(win);
+  // Use the bottom-right corner where the backend supports pointer warping.
+  warpPointer(
+    state.centerX + Math.round(frame.width / 2),
+    state.centerY + Math.round(frame.height / 2),
+  );
+  logger.info(`center scale started; center pinned at ${state.centerX},${state.centerY}`);
+  return {frame, startMods};
+}
+
+/**
+ * Resize the window about its pinned center from the pointer movement.
+ *
+ * Applies movement from the observed start to the original dimensions, clamped
+ * to MIN_WINDOW_WIDTH/HEIGHT and to the largest extent that keeps the window
+ * inside the work area around the fixed center, so growing never nudges the
+ * pinned center.
+ *
+ * @param {Meta.Window} win Window being scaled.
+ * @param {{centerX: number, centerY: number}} state Scale state with the
+ *   pinned center.
+ * @param {Object} frame Original frame rect captured when scaling started.
+ * @param {{x: number, y: number}} anchor First polled pointer position.
+ * @param {number} pointerX Current pointer x.
+ * @param {number} pointerY Current pointer y.
+ * @param {Object} workArea Work area around the pinned center.
+ * @returns {void}
+ */
+function resizeWindowFromCenter(win, state, frame, anchor, pointerX, pointerY, workArea) {
+  let width = Math.abs(frame.width + 2 * (pointerX - anchor.x));
+  let height = Math.abs(frame.height + 2 * (pointerY - anchor.y));
+
+  const maxHalfWidth = Math.min(state.centerX - workArea.x, workArea.x + workArea.width - state.centerX);
+  const maxHalfHeight = Math.min(state.centerY - workArea.y, workArea.y + workArea.height - state.centerY);
+  const maxWidth = Math.max(MIN_WINDOW_WIDTH, 2 * maxHalfWidth);
+  const maxHeight = Math.max(MIN_WINDOW_HEIGHT, 2 * maxHalfHeight);
+
+  width = Math.round(Math.max(MIN_WINDOW_WIDTH, Math.min(width, maxWidth)));
+  height = Math.round(Math.max(MIN_WINDOW_HEIGHT, Math.min(height, maxHeight)));
+
+  const x = Math.round(state.centerX - width / 2);
+  const y = Math.round(state.centerY - height / 2);
+
+  win.move_resize_frame(true, x, y, width, height);
+}
+
+/**
+ * Anchor the center scale gesture at the first polled pointer position.
+ *
+ * The first poll sets the anchor and previous position so the frame stays in
+ * place even if the desktop leaves the pointer where the warp put it; later
+ * polls report whether the pointer actually moved.
+ *
+ * @param {{anchor: ?{x: number, y: number}, previousX: number,
+ *   previousY: number}} gesture Mutable anchor state owned by the poll.
+ * @param {number} pointerX Current pointer x.
+ * @param {number} pointerY Current pointer y.
+ * @returns {boolean} True when the pointer moved since the previous poll.
+ */
+function advanceCenterScaleAnchor(gesture, pointerX, pointerY) {
+  if (gesture.anchor === null) {
+    gesture.anchor = {x: pointerX, y: pointerY};
+    gesture.previousX = pointerX;
+    gesture.previousY = pointerY;
+  }
+  if (pointerX === gesture.previousX && pointerY === gesture.previousY) {
+    return false;
+  }
+  gesture.previousX = pointerX;
+  gesture.previousY = pointerY;
+  return true;
+}
+
+/**
  * Begin scaling the focused window about its center with the pointer.
  *
  * Pins the window's current center and requests a pointer warp to the
@@ -378,47 +493,22 @@ function startCenterScale(state) {
   }
 
   try {
-    prepareWindowForMoveResize(win);
-
-    const frame = win.get_frame_rect();
-    const [, , startMods] = global.get_pointer();
-    state.window = win;
-    state.centerX = Math.round(frame.x + frame.width / 2);
-    state.centerY = Math.round(frame.y + frame.height / 2);
+    const {frame, startMods} = beginCenterScale(state, win);
     // Arm the Super-release exit from the modifier state at the instant the
-    // chord fired rather than from the first poll, so releasing the chord inside
-    // that 8ms window cannot leave scaling armed-less and unstoppable.
+    // chord fired rather than from the first poll.
     state.armed = (startMods & SUPER_HELD_MASK) !== 0;
-    // Scaling ends on a button *press*, so only a fresh press counts: a button
-    // already down when scaling started must be released first.
-    state.buttonWasHeld = (startMods & ANY_BUTTON_MASK) !== 0;
-    // Reference point for the arming grace period below.
-    state.startedAt = GLib.get_monotonic_time();
-    raiseWindow(win);
-    // Use the bottom-right corner where the backend supports pointer warping.
-    warpPointer(
-      state.centerX + Math.round(frame.width / 2),
-      state.centerY + Math.round(frame.height / 2),
-    );
-    logger.info(`center scale started; center pinned at ${state.centerX},${state.centerY}`);
-
-    let anchor = null;
-    let previousX;
-    let previousY;
+    const gesture = {anchor: null, previousX: undefined, previousY: undefined};
     state.timeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, POINTER_POLL_INTERVAL_MS, () => {
       if (!state || !state.window) {
         return GLib.SOURCE_REMOVE;
       }
-
       const win = state.window;
-      // Use the monitor holding the pinned center: the window may have been
-      // dragged to another monitor moments ago, and win.get_monitor() only
+      // Use the monitor holding the pinned center: win.get_monitor() only
       // updates once the compositor settles the move.
       const workArea = getWorkAreaAt(win, state.centerX, state.centerY);
       if (!workArea) {
         return GLib.SOURCE_CONTINUE;
       }
-
       const [pointerX, pointerY, mods] = global.get_pointer();
 
       // End the moment the held Super key is let go (after it has been seen).
@@ -429,10 +519,8 @@ function startCenterScale(state) {
         return finishCenterScaleFromPoll(state, 'Super released');
       }
 
-      // Detect the ending click from the polled mask on a press *edge*. The
-      // stage 'captured-event' handler cannot be relied on for this: a press
-      // over an application window is delivered to that client, so the shell
-      // never sees it and scaling kept tracking the pointer after the click.
+      // Detect the ending click from the polled mask on a press *edge*: a press
+      // over an application window never reaches the stage handler.
       const buttonHeld = (mods & ANY_BUTTON_MASK) !== 0;
       const buttonPressed = buttonHeld && !state.buttonWasHeld;
       state.buttonWasHeld = buttonHeld;
@@ -440,43 +528,16 @@ function startCenterScale(state) {
         return finishCenterScaleFromPoll(state, 'mouse button pressed');
       }
 
-      // Neither exit ever armed, so nothing below could end this gesture: stop
-      // instead of resizing the window against the pointer forever.
+      // Neither exit ever armed: stop instead of resizing forever.
       const heldFor = GLib.get_monotonic_time() - state.startedAt;
       if (!state.armed && heldFor > GESTURE_ARM_GRACE_MS * 1000) {
         return finishCenterScaleFromPoll(state, 'no hold detected');
       }
 
-      if (anchor === null) {
-        anchor = {x: pointerX, y: pointerY};
-        previousX = pointerX;
-        previousY = pointerY;
-      }
-      if (pointerX === previousX && pointerY === previousY) {
+      if (!advanceCenterScaleAnchor(gesture, pointerX, pointerY)) {
         return GLib.SOURCE_CONTINUE;
       }
-      previousX = pointerX;
-      previousY = pointerY;
-
-      // Apply movement from the observed start to the original dimensions.
-      let width = Math.abs(frame.width + 2 * (pointerX - anchor.x));
-      let height = Math.abs(frame.height + 2 * (pointerY - anchor.y));
-
-      // Largest half-size that keeps the window inside the work area while its
-      // center stays fixed, so growing never nudges the pinned center.
-      const maxHalfWidth = Math.min(state.centerX - workArea.x, workArea.x + workArea.width - state.centerX);
-      const maxHalfHeight = Math.min(state.centerY - workArea.y, workArea.y + workArea.height - state.centerY);
-      const maxWidth = Math.max(MIN_WINDOW_WIDTH, 2 * maxHalfWidth);
-      const maxHeight = Math.max(MIN_WINDOW_HEIGHT, 2 * maxHalfHeight);
-
-      width = Math.round(Math.max(MIN_WINDOW_WIDTH, Math.min(width, maxWidth)));
-      height = Math.round(Math.max(MIN_WINDOW_HEIGHT, Math.min(height, maxHeight)));
-
-      const x = Math.round(state.centerX - width / 2);
-      const y = Math.round(state.centerY - height / 2);
-
-      win.move_resize_frame(true, x, y, width, height);
-
+      resizeWindowFromCenter(win, state, frame, gesture.anchor, pointerX, pointerY, workArea);
       return GLib.SOURCE_CONTINUE;
     });
   } catch (error) {
