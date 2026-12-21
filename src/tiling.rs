@@ -13,7 +13,7 @@ const DEFAULT_SORT_ACCELERATOR: &str = "<Super>t";
 const AWT_EXTENSION_ID: &str = "automatic-window-tiling@local";
 const AWT_SCHEMA: &str = "org.gnome.shell.extensions.automatic-window-tiling";
 const AWT_KEY: &str = "tile-focused-application-windows";
-const ENV_SORT_HOTKEY: &str = "OPEN_KITTY_SORT_HOTKEY";
+const ENV_SORT_HOTKEY: &str = "HWT_OPEN_KITTY_SORT_HOTKEY";
 
 fn schema_dir() -> PathBuf {
     dirs_home()

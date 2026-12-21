@@ -44,7 +44,7 @@ sibling checkout or private download; regenerate it from the framework owner:
   install).
 - **Customization:** accelerators come from the friendly `modifier+key` syntax
   via `hwt-tools accelerator`. Resolution order is per-hotkey env var
-  (`MOVE_HOTKEY` / `RESIZE_HOTKEY` / `OPEN_KITTY_SORT_HOTKEY`) → interactive
+  (`HWT_MOVE_HOTKEY` / `HWT_RESIZE_HOTKEY` / `HWT_OPEN_KITTY_SORT_HOTKEY`) → interactive
   prompt on a TTY → built-in default, so automated/clean-install runs never
   block.
 - **Conflict release:** `hwt-tools conflicts` normalizes accelerators

@@ -104,7 +104,7 @@ pub fn format_strv(values: &[String]) -> String {
     format!("[{}]", parts.join(", "))
 }
 
-/// CLI: `gsettings-strv append|remove <value>` reading `CURRENT`.
+/// CLI: `gsettings-strv append|remove <value>` reading `HWT_CURRENT`.
 pub fn run(args: &[String]) -> i32 {
     if args.len() != 2 || (args[0] != "append" && args[0] != "remove") {
         logging::error("Usage: hwt-tools gsettings-strv append|remove <value>");
@@ -113,7 +113,7 @@ pub fn run(args: &[String]) -> i32 {
     }
     let action = &args[0];
     let value = &args[1];
-    let current = env::var("CURRENT").unwrap_or_default();
+    let current = env::var("HWT_CURRENT").unwrap_or_default();
     logging::info(format!(
         "applying {action} for gsettings strv value {value}"
     ));

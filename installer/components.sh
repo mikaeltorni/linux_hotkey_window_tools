@@ -9,8 +9,8 @@
 #
 # Entry format: "id|label|default(on/off)|function".
 #
-# Customize the accelerators non-interactively with the MOVE_HOTKEY,
-# RESIZE_HOTKEY, and OPEN_KITTY_SORT_HOTKEY environment variables (friendly
+# Customize the accelerators non-interactively with the HWT_MOVE_HOTKEY,
+# HWT_RESIZE_HOTKEY, and HWT_OPEN_KITTY_SORT_HOTKEY environment variables (friendly
 # "control+t" / "alt+super+w" / "super+less" syntax); on a terminal the
 # installer prompts for each selected hotkey.
 

@@ -29,7 +29,7 @@ _hwt_tiling() {
 }
 
 # Resolve the GTK accelerator for the automatic-window-tiling sort action.
-# Prints the accelerator to stdout. Honors OPEN_KITTY_SORT_HOTKEY when set.
+# Prints the accelerator to stdout. Honors HWT_OPEN_KITTY_SORT_HOTKEY when set.
 resolve_sort_accel() {
   _hwt_tiling resolve
 }

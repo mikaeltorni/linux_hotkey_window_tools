@@ -17,7 +17,7 @@
 #   remove_strv_value              - drop a value from a gsettings string-array key.
 #   install_extension_core         - copy/compile/enable the extension (always).
 #   due_write_disable_user_extensions - write disable-user-extensions=false unless
-#                                     DISABLE_USER_EXTENSIONS=off (invalid rejected).
+#                                     HWT_DISABLE_USER_EXTENSIONS=off (invalid rejected).
 #   resolve_hotkey_spec            - choose a friendly hotkey spec (env/prompt/default).
 #   release_conflicting_bindings   - free GNOME defaults that shadow an accelerator.
 #   apply_hotkey                   - resolve, convert, set, and de-conflict one hotkey.
@@ -89,7 +89,7 @@ remove_strv_value() {
   local schema="$1" key="$2" value="$3" current new_value
   install_log_info "ensuring gsettings value '$value' is absent at $schema $key"
   current="$(run_as_target gsettings get "$schema" "$key" 2>/dev/null || printf '[]')"
-  new_value="$(CURRENT="$current" hwt_bin gsettings-strv remove "$value")"
+  new_value="$(HWT_CURRENT="$current" hwt_bin gsettings-strv remove "$value")"
   run_as_target gsettings set "$schema" "$key" "$new_value"
 }
 
@@ -100,30 +100,30 @@ append_strv_value() {
   local schema="$1" key="$2" value="$3" current new_value
   install_log_info "ensuring gsettings value '$value' is present at $schema $key"
   current="$(run_as_target gsettings get "$schema" "$key" 2>/dev/null || printf '[]')"
-  new_value="$(CURRENT="$current" hwt_bin gsettings-strv append "$value")"
+  new_value="$(HWT_CURRENT="$current" hwt_bin gsettings-strv append "$value")"
   run_as_target gsettings set "$schema" "$key" "$new_value"
 }
 
 # due_write_disable_user_extensions — write
 # `gsettings set org.gnome.shell disable-user-extensions false` for the target
-# user, honoring the DISABLE_USER_EXTENSIONS installer env option: on (the
+# user, honoring the HWT_DISABLE_USER_EXTENSIONS installer env option: on (the
 # default when unset) performs the write; off skips the write with a log line;
 # any other value is rejected and nothing is written.
 # Arguments: none.
-# Returns: 0 when the write ran or was skipped; 2 when DISABLE_USER_EXTENSIONS
+# Returns: 0 when the write ran or was skipped; 2 when HWT_DISABLE_USER_EXTENSIONS
 #   has an invalid value; otherwise the gsettings exit status.
 due_write_disable_user_extensions() {
-  local requested_state="${DISABLE_USER_EXTENSIONS:-on}"
+  local requested_state="${HWT_DISABLE_USER_EXTENSIONS:-on}"
   case "$requested_state" in
     on)
       run_as_target gsettings set org.gnome.shell disable-user-extensions false
       ;;
     off)
-      install_log_info "DISABLE_USER_EXTENSIONS=off: skipping org.gnome.shell disable-user-extensions=false write"
+      install_log_info "HWT_DISABLE_USER_EXTENSIONS=off: skipping org.gnome.shell disable-user-extensions=false write"
       return 0
       ;;
     *)
-      install_log_error "invalid DISABLE_USER_EXTENSIONS value '$requested_state' (expected on or off); nothing written"
+      install_log_error "invalid HWT_DISABLE_USER_EXTENSIONS value '$requested_state' (expected on or off); nothing written"
       return 2
       ;;
   esac
@@ -134,7 +134,7 @@ due_write_disable_user_extensions() {
 # extension is present and active even when the user deselects every hotkey.
 # Arguments: none. Returns: 0 on success; 1 when glib-compile-schemas is absent;
 #   the gsettings status when the disable-user-extensions write fails; 2 when
-#   DISABLE_USER_EXTENSIONS has an invalid value.
+#   HWT_DISABLE_USER_EXTENSIONS has an invalid value.
 install_extension_core() {
   local source_dir rc=0
   source_dir="$(cd "$HOTKEY_TOOLS_LIB_DIR/.." && pwd)"
@@ -293,19 +293,19 @@ apply_hotkey() {
 }
 
 # configure_move_hotkey - install the pointer-driven window move hotkey.
-# Customizable via MOVE_HOTKEY (friendly syntax); defaults to alt+super+w.
+# Customizable via HWT_MOVE_HOTKEY (friendly syntax); defaults to alt+super+w.
 # Returns: the apply_hotkey status.
 configure_move_hotkey() {
-  apply_hotkey "drag-active-window-with-pointer" "MOVE_HOTKEY" \
-    "${MOVE_HOTKEY:-alt+super+w}" "move active window with pointer"
+  apply_hotkey "drag-active-window-with-pointer" "HWT_MOVE_HOTKEY" \
+    "${HWT_MOVE_HOTKEY:-alt+super+w}" "move active window with pointer"
 }
 
 # configure_resize_hotkey - install the pointer-driven window resize hotkey.
-# Customizable via RESIZE_HOTKEY (friendly syntax); defaults to alt+super+e.
+# Customizable via HWT_RESIZE_HOTKEY (friendly syntax); defaults to alt+super+e.
 # Returns: the apply_hotkey status.
 configure_resize_hotkey() {
-  apply_hotkey "scale-active-window-from-center" "RESIZE_HOTKEY" \
-    "${RESIZE_HOTKEY:-alt+super+e}" "resize active window from center"
+  apply_hotkey "scale-active-window-from-center" "HWT_RESIZE_HOTKEY" \
+    "${HWT_RESIZE_HOTKEY:-alt+super+e}" "resize active window from center"
 }
 
 ###############################################################################
@@ -401,7 +401,7 @@ install_open_kitty_sort_script() {
 # same way as the pointer hotkeys (shared capture engine or friendly prompt +
 # accelerator.py); default is super+less (the "<" key, left of Z on Nordic
 # layouts). Only GNOME defaults that collide with the chosen accelerator are
-# freed. Customizable via OPEN_KITTY_SORT_HOTKEY (friendly syntax).
+# freed. Customizable via HWT_OPEN_KITTY_SORT_HOTKEY (friendly syntax).
 # Returns: 0 on success; 1 when the hotkey is empty/invalid or the script is
 # missing.
 configure_open_kitty_sort_hotkey() {
@@ -414,14 +414,14 @@ configure_open_kitty_sort_hotkey() {
   # the same resolution flow apply_hotkey uses for the pointer hotkeys.
   if declare -F isc_capture_hotkey >/dev/null 2>&1; then
     accel="$(ISC_HOTKEY_CONFLICTS_FN=hwt_conflict_candidates \
-      isc_capture_hotkey OPEN_KITTY_SORT_HOTKEY super+less "open kitty and sort windows")"
+      isc_capture_hotkey HWT_OPEN_KITTY_SORT_HOTKEY super+less "open kitty and sort windows")"
     if [[ -z "$accel" ]]; then
       install_log_error "empty hotkey for open kitty and sort windows"
       msg "No hotkey captured for open kitty and sort windows; not binding this component."
       return 1
     fi
   else
-    spec="$(resolve_hotkey_spec OPEN_KITTY_SORT_HOTKEY super+less "open kitty and sort windows")"
+    spec="$(resolve_hotkey_spec HWT_OPEN_KITTY_SORT_HOTKEY super+less "open kitty and sort windows")"
     if ! accel="$(hwt_bin accelerator "$spec" 2>/dev/null)"; then
       install_log_error "invalid hotkey spec '$spec' for open kitty and sort windows"
       msg "Invalid hotkey '$spec' for open kitty and sort windows; not binding this component."

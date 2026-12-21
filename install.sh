@@ -9,7 +9,7 @@
 # pointer move/resize hotkeys are keys on the extension's schema; the
 # open-kitty-and-sort hotkey is a GNOME custom keybinding that runs a helper
 # script (no Shell reload needed). A selected hotkey's accelerator is taken from
-# its environment variable (MOVE_HOTKEY / RESIZE_HOTKEY / OPEN_KITTY_SORT_HOTKEY),
+# its environment variable (HWT_MOVE_HOTKEY / HWT_RESIZE_HOTKEY / HWT_OPEN_KITTY_SORT_HOTKEY),
 # or prompted on a terminal, or defaulted; only the GNOME default bindings that
 # collide with a chosen accelerator are freed.
 #
@@ -25,7 +25,7 @@
 #   bash install.sh --all              # every component, no prompts
 #   bash install.sh --select a,b       # exactly these component ids
 #   bash install.sh --list-components  # id<TAB>label<TAB>default (side-effect free)
-#   MOVE_HOTKEY=control+t bash install.sh --default   # customize accelerators
+#   HWT_MOVE_HOTKEY=control+t bash install.sh --default   # customize accelerators
 #   sudo bash install.sh               # also supported (clean-install chain)
 set -euo pipefail
 
