@@ -159,8 +159,8 @@ def test_hotkey_library_defines_core_and_component_functions():
 
 def test_hotkeys_are_customizable_via_environment():
     source = HOTKEY_TOOLS.read_text(encoding="utf-8")
-    assert "MOVE_HOTKEY" in source
-    assert "RESIZE_HOTKEY" in source
+    assert "HWT_MOVE_HOTKEY" in source
+    assert "HWT_RESIZE_HOTKEY" in source
 
 
 def test_open_kitty_sort_component_is_declared_default_on():
@@ -188,7 +188,7 @@ def test_hotkey_library_defines_open_kitty_sort_functions():
 
 def test_open_kitty_sort_is_customizable_via_environment():
     source = HOTKEY_TOOLS.read_text(encoding="utf-8")
-    assert "OPEN_KITTY_SORT_HOTKEY" in source
+    assert "HWT_OPEN_KITTY_SORT_HOTKEY" in source
 
 
 def test_open_kitty_sort_script_is_valid_bash_and_present():
@@ -198,7 +198,7 @@ def test_open_kitty_sort_script_is_valid_bash_and_present():
     source = OPEN_KITTY_SORT_SCRIPT.read_text(encoding="utf-8")
     assert "kitty" in source
     assert "xdotool" in source
-    assert "OPEN_KITTY_SORT_DELAY" in source
+    assert "HWT_OPEN_KITTY_SORT_DELAY" in source
     assert "automatic_window_tiling.sh" in source
     assert "trigger_automatic_window_tiling" in source
     result = subprocess.run(

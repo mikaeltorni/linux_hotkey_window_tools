@@ -14,13 +14,13 @@
 # different workspace). On X11 this uses xdotool's EWMH workspace commands.
 #
 # Environment:
-#   OPEN_KITTY_SORT_HOTKEY  - accelerator to simulate as the "sort" trigger
+#   HWT_OPEN_KITTY_SORT_HOTKEY  - accelerator to simulate as the "sort" trigger
 #                             (friendly "super+t" or GTK "<Super>t"). When unset
 #                             the automatic-window-tiling extension's configured
 #                             binding is read, preferring the plain (non-Alt)
 #                             combo that sorts by window ID, falling back to
 #                             "<Super>t".
-#   OPEN_KITTY_SORT_DELAY   - maximum seconds to wait for the new kitty window
+#   HWT_OPEN_KITTY_SORT_DELAY   - maximum seconds to wait for the new kitty window
 #                             to map before triggering the sort (default 2).
 #                             With xdotool the sort fires the instant the window
 #                             appears; this is only the upper bound.
@@ -71,9 +71,9 @@ fi
 # Wait for the new kitty window to map, then pin it to the active workspace
 # before sorting. With xdotool (X11) we poll for a NEW kitty window and act the
 # instant it appears — no wasted blind waiting. Without xdotool we fall back to
-# a fixed sleep. The maximum wait is OPEN_KITTY_SORT_DELAY seconds (default 2);
+# a fixed sleep. The maximum wait is HWT_OPEN_KITTY_SORT_DELAY seconds (default 2);
 # if the window appears sooner, we act sooner.
-sort_timeout="${OPEN_KITTY_SORT_DELAY:-2}"
+sort_timeout="${HWT_OPEN_KITTY_SORT_DELAY:-2}"
 new_wid=""
 
 if command -v xdotool >/dev/null 2>&1; then
@@ -145,7 +145,7 @@ if declare -F trigger_automatic_window_tiling >/dev/null 2>&1; then
 fi
 
 # Fallback when the shared helper is not deployed (dev checkout without lib path).
-accel="${OPEN_KITTY_SORT_HOTKEY:-<Super>t}"
+accel="${HWT_OPEN_KITTY_SORT_HOTKEY:-<Super>t}"
 if command -v xdotool >/dev/null 2>&1; then
   spec="${accel//<Super>/super+}"
   spec="${spec//<Control>/ctrl+}"

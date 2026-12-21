@@ -18,7 +18,7 @@ fn accelerator_prints_gtk_form() {
 fn gsettings_strv_append_remove() {
     let added = bin()
         .args(["gsettings-strv", "append", "window-move-resize@local"])
-        .env("CURRENT", "['a']")
+        .env("HWT_CURRENT", "['a']")
         .output()
         .unwrap();
     assert!(added.status.success());
@@ -26,7 +26,7 @@ fn gsettings_strv_append_remove() {
 
     let removed = bin()
         .args(["gsettings-strv", "remove", "window-move-resize@local"])
-        .env("CURRENT", "['a', 'window-move-resize@local']")
+        .env("HWT_CURRENT", "['a', 'window-move-resize@local']")
         .output()
         .unwrap();
     assert_eq!(String::from_utf8_lossy(&removed.stdout).trim(), "['a']");

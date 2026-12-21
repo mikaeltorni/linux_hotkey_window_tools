@@ -29,6 +29,6 @@ def test_hotkey_library_logs_boundary_failures():
 def test_bash_logger_writes_under_repo_log_directory():
     source = BASH_LOGGER.read_text(encoding="utf-8")
 
-    assert 'INSTALL_LOG_DIR="${INSTALL_LOG_DIR:-$SCRIPT_DIR/.log}"' in source
-    assert 'INSTALL_LOG_FILE="${INSTALL_LOG_FILE:-$INSTALL_LOG_DIR/install.log}"' in source
-    assert ">>\"$INSTALL_LOG_FILE\"" in source
+    assert 'HWT_INSTALL_LOG_DIR="${HWT_INSTALL_LOG_DIR:-$SCRIPT_DIR/.log}"' in source
+    assert 'HWT_INSTALL_LOG_FILE="${HWT_INSTALL_LOG_FILE:-$HWT_INSTALL_LOG_DIR/install.log}"' in source
+    assert ">>\"$HWT_INSTALL_LOG_FILE\"" in source

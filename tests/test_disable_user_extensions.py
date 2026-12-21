@@ -1,4 +1,4 @@
-"""DISABLE_USER_EXTENSIONS env option gates the disable-user-extensions write.
+"""HWT_DISABLE_USER_EXTENSIONS env option gates the disable-user-extensions write.
 
 lib/hotkey_tools.sh writes `gsettings set org.gnome.shell
 disable-user-extensions false` through due_write_disable_user_extensions:
@@ -16,8 +16,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 SCRIPT = r'''set -uo pipefail
 SCRIPT_DIR="$1"
-INSTALL_LOG_DIR="$4"
-INSTALL_LOG_FILE="$4/install.log"
+HWT_INSTALL_LOG_DIR="$4"
+HWT_INSTALL_LOG_FILE="$4/install.log"
 source "$1/lib/bash_logging.sh"
 source "$1/lib/hotkey_tools.sh"
 TARGET_HOME="$2"
@@ -33,19 +33,19 @@ printf 'helper_default_writes=%s\n' "$(grep -c 'disable-user-extensions' "$CALL_
 
 : >"$CALL_LOG"
 rc=0
-DISABLE_USER_EXTENSIONS=on due_write_disable_user_extensions || rc=$?
+HWT_DISABLE_USER_EXTENSIONS=on due_write_disable_user_extensions || rc=$?
 printf 'helper_on_rc=%s\n' "$rc"
 printf 'helper_on_writes=%s\n' "$(grep -c 'disable-user-extensions' "$CALL_LOG" || true)"
 
 : >"$CALL_LOG"
 rc=0
-DISABLE_USER_EXTENSIONS=off due_write_disable_user_extensions || rc=$?
+HWT_DISABLE_USER_EXTENSIONS=off due_write_disable_user_extensions || rc=$?
 printf 'helper_off_rc=%s\n' "$rc"
 printf 'helper_off_writes=%s\n' "$(grep -c 'disable-user-extensions' "$CALL_LOG" || true)"
 
 : >"$CALL_LOG"
 rc=0
-DISABLE_USER_EXTENSIONS=bogus due_write_disable_user_extensions || rc=$?
+HWT_DISABLE_USER_EXTENSIONS=bogus due_write_disable_user_extensions || rc=$?
 printf 'helper_bad_rc=%s\n' "$rc"
 printf 'helper_bad_writes=%s\n' "$(grep -c 'disable-user-extensions' "$CALL_LOG" || true)"
 '''
@@ -68,7 +68,7 @@ def _run_helper(
     call_log.write_text("")
     log_dir = tmp_path / "logs"
     env = os.environ.copy()
-    env.pop("DISABLE_USER_EXTENSIONS", None)
+    env.pop("HWT_DISABLE_USER_EXTENSIONS", None)
     env["STUB_RC"] = stub_rc
     result = subprocess.run(
         ["bash", "-c", SCRIPT, "test", str(ROOT), str(home), str(call_log), str(log_dir)],
@@ -109,8 +109,8 @@ def test_env_option_gates_the_disable_user_extensions_write(tmp_path) -> None:
     assert "helper_bad_rc=2" in out
     assert "helper_bad_writes=0" in out
     log_text = _install_log(tmp_path)
-    assert "DISABLE_USER_EXTENSIONS=off" in log_text
-    assert "invalid DISABLE_USER_EXTENSIONS value 'bogus'" in log_text
+    assert "HWT_DISABLE_USER_EXTENSIONS=off" in log_text
+    assert "invalid HWT_DISABLE_USER_EXTENSIONS value 'bogus'" in log_text
     print(None)
 
 
@@ -135,7 +135,7 @@ def test_install_core_routes_through_the_env_option() -> None:
     print("parameters=none")
     source = (ROOT / "lib" / "hotkey_tools.sh").read_text(encoding="utf-8")
     assert "due_write_disable_user_extensions() {" in source
-    assert "DISABLE_USER_EXTENSIONS" in source
+    assert "HWT_DISABLE_USER_EXTENSIONS" in source
     body = source[source.index("install_extension_core() {"):]
     body = body[: body.index("\n}\n")]
     assert "due_write_disable_user_extensions" in body
