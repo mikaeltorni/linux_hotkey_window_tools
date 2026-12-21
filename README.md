@@ -137,8 +137,8 @@ Each hotkey is fully customizable. Describe a chord with the friendly
   environment variable:
 
   ```bash
-  MOVE_HOTKEY=control+t RESIZE_HOTKEY=alt+shift+r \
-    OPEN_KITTY_SORT_HOTKEY=super+comma bash install.sh --default
+  HWT_MOVE_HOTKEY=control+t HWT_RESIZE_HOTKEY=alt+shift+r \
+    HWT_OPEN_KITTY_SORT_HOTKEY=super+comma bash install.sh --default
   ```
 
 - **On a terminal**, the installer prompts for each selected hotkey and shows the
@@ -176,11 +176,11 @@ gsettings set org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:$p 
 
 The helper script it runs (`~/.local/bin/open-kitty-and-sort.sh`) opens `kitty`,
 pins the new window to the workspace that was active when the hotkey fired (so it
-never lands on a different workspace), waits up to `OPEN_KITTY_SORT_DELAY`
+never lands on a different workspace), waits up to `HWT_OPEN_KITTY_SORT_DELAY`
 seconds (default `2`) for the new window to map, then simulates the window-sort
 hotkey. With `xdotool` (X11) it polls for the new kitty window and fires the sort
 the instant it appears — the 2 s is only the upper bound, not a fixed delay. The
-sort accelerator is resolved from `OPEN_KITTY_SORT_HOTKEY`, else the
+sort accelerator is resolved from `HWT_OPEN_KITTY_SORT_HOTKEY`, else the
 `automatic-window-tiling@local` extension's configured binding (preferring the
 plain non-Alt combo, which always sorts windows by their ID top-left to
 top-right; the Alt combos are the extension's legacy cycling order), else
@@ -196,7 +196,7 @@ the auto-sort). The helper script and support libs deploy to
 
 - `org.gnome.shell enabled-extensions` gains `window-move-resize@local`;
   `org.gnome.shell disable-user-extensions` is set to `false` unless
-  `DISABLE_USER_EXTENSIONS=off`.
+  `HWT_DISABLE_USER_EXTENSIONS=off`.
 - The open-kitty-sort custom keybinding at
   `/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/open-kitty-sort/`
   (keys `name`/`command`/`binding`, default binding `<Super>less`), registered
@@ -213,15 +213,40 @@ Installed to `~/.local/bin/hwt-tools`:
 
 | Subcommand | Effect |
 | --- | --- |
-| `hwt-tools gsettings-strv append\|remove <value>` | Edit a gsettings string array (`CURRENT="['a']" …`). |
+| `hwt-tools gsettings-strv append\|remove <value>` | Edit a gsettings string array (`HWT_CURRENT="['a']" …`). |
 | `hwt-tools accelerator <modifier+…+key>` | Convert a friendly spec (`alt+super+w`) to a GTK accelerator (`<Alt><Super>W`). |
 | `hwt-tools conflicts <target-accelerator>` | List GNOME bindings colliding with the target. |
 | `hwt-tools conflict-candidates` | List all scannable binding candidates. |
 | `hwt-tools tiling resolve\|xdotool-spec\|convert <accel>\|trigger` | Resolve the automatic-window-tiling sort accelerator, convert it to an xdotool spec, or trigger the sort via xdotool. |
 
 Other environment overrides: `HWT_VM_TEST=1` for the live X11 resize check,
-`OPEN_KITTY_SORT_DELAY` (default 2 s), `OPEN_KITTY_SORT_HOTKEY` (fallback
+`HWT_OPEN_KITTY_SORT_DELAY` (default 2 s), `HWT_OPEN_KITTY_SORT_HOTKEY` (fallback
 chain: env → `automatic-window-tiling@local` binding → `<Super>t`).
+
+## Environment variables
+
+All environment variables owned by this repository use the `HWT_` prefix.
+Installer-time knobs are read from the environment by `install.sh` /
+`lib/hotkey_tools.sh`; the ones marked "runtime" are read by the helper scripts
+the installer deploys to the user's `~/.local/bin`. The installer does not
+write these variables into shell rc files or systemd units (hotkeys are stored
+in GSettings), so there is nothing to overwrite on the user's system.
+
+| Variable | Meaning | Default | Read / written where |
+|---|---|---|---|
+| `HWT_MOVE_HOTKEY` | Pointer window-move hotkey (friendly `modifier+key`) | `alt+super+w` | `lib/hotkey_tools.sh` (`configure_move_hotkey`), `install.sh`, `installer/components.sh` |
+| `HWT_RESIZE_HOTKEY` | Center-scale window-resize hotkey | `alt+super+e` | `lib/hotkey_tools.sh` (`configure_resize_hotkey`), `install.sh`, `installer/components.sh` |
+| `HWT_OPEN_KITTY_SORT_HOTKEY` | Hotkey for the "open kitty and sort" custom keybinding; also the runtime fallback read by the deployed script | `super+less` (`<Super>t`) | `lib/hotkey_tools.sh`, `lib/automatic_window_tiling.sh`, `scripts/open-kitty-and-sort.sh`, `src/tiling.rs` |
+| `HWT_OPEN_KITTY_SORT_DELAY` | Max seconds the deployed script waits for the new kitty window before sorting (runtime) | `2` | `scripts/open-kitty-and-sort.sh` |
+| `HWT_DISABLE_USER_EXTENSIONS` | Installer knob: `on` writes `org.gnome.shell disable-user-extensions false`, `off` skips the write | `on` | `lib/hotkey_tools.sh` (`due_write_disable_user_extensions`) |
+| `HWT_CURRENT` | Current gsettings string-array value for `hwt-tools gsettings-strv append\|remove` | unset (`[]`) | `lib/hotkey_tools.sh`, read: `src/gsettings_strv.rs` |
+| `HWT_LOG_DIR` | Directory for the `hwt-tools` log file | `<repo>/.log` | read: `src/logging.rs` |
+| `HWT_INSTALL_LOG_DIR` | Installer log directory | `<repo>/.log` | `lib/bash_logging.sh` |
+| `HWT_INSTALL_LOG_FILE` | Installer log file | `$HWT_INSTALL_LOG_DIR/install.log` | `lib/bash_logging.sh` |
+| `HWT_BIN` | Prebuilt `hwt-tools` binary path (skips the build) | unset (build on demand) | `lib/hwt_bin.sh`, `lib/hotkey_tools.sh` |
+| `HWT_TOOLS_BIN` | Runtime path of the deployed `hwt-tools` in the sort helper | `~/.local/share/linux_hotkey_window_tools/lib/hwt-tools` | `lib/automatic_window_tiling.sh` |
+| `HWT_RUST_IMAGE` | Docker image used to build `hwt-tools` | `rust:1.99.1-bookworm` | `scripts/build_hwt_tools.sh` |
+| `HWT_VM_TEST` | Set to `1` only inside the disposable X11 test VM for the live resize check | unset | `tests/check_vm_resize.py` |
 
 ## Project Structure
 
@@ -316,7 +341,7 @@ Release Super when the window is the size you want.
 
 ### Can I configure my own move and resize shortcuts?
 
-Use the component menu or set the documented `MOVE_HOTKEY` and `RESIZE_HOTKEY` overrides. Reconfigure the relevant component to apply only that binding.
+Use the component menu or set the documented `HWT_MOVE_HOTKEY` and `HWT_RESIZE_HOTKEY` overrides. Reconfigure the relevant component to apply only that binding.
 
 ### What does the Kitty launcher do?
 
