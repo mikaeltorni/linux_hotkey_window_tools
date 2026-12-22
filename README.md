@@ -280,6 +280,7 @@ in GSettings), so there is nothing to overwrite on the user's system.
 ```bash
 bash -n install.sh
 cargo test
+bash tests/test_build_target_dir.sh
 python3 -m pytest tests/ -q
 sudo bash install.sh
 ```
