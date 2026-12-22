@@ -19,6 +19,7 @@
 #   due_write_disable_user_extensions - write disable-user-extensions=false unless
 #                                     HWT_DISABLE_USER_EXTENSIONS=off (invalid rejected).
 #   resolve_hotkey_spec            - choose a friendly hotkey spec (env/prompt/default).
+#   resolve_hotkey_accelerator     - resolve a hotkey spec to a GTK accelerator.
 #   release_conflicting_bindings   - free GNOME defaults that shadow an accelerator.
 #   apply_hotkey                   - resolve, convert, set, and de-conflict one hotkey.
 #   configure_move_hotkey          - install the pointer move hotkey component.
@@ -251,9 +252,6 @@ release_conflicting_bindings() {
   done
 }
 
-# Resolve, convert, set, and de-conflict a single hotkey component.
-# Arguments: $1 - schema key; $2 - env var; $3 - default friendly spec;
-#            $4 - human label. Returns: 0 on success; 1 on an invalid spec.
 # hwt_conflict_candidates — print "schema key<TAB>accelerator" candidate lines
 # for the shared capture UI's real-time conflict warnings, covering the GNOME
 # default keybinding schemas this component de-conflicts against.
@@ -264,29 +262,42 @@ hwt_conflict_candidates() {
   done | hwt_bin conflict-candidates 2>/dev/null || true
 }
 
-apply_hotkey() {
-  local key="$1" env_var="$2" default_spec="$3" label="$4" spec accel
-
+# resolve_hotkey_accelerator - resolve one hotkey to a GTK accelerator.
+# The result goes to HOTKEY_ACCEL instead of stdout because the prompts and msg
+# output of this step must still reach the user.
+# Arguments: $1 - env var; $2 - default friendly spec; $3 - human label.
+# Returns: 0 with HOTKEY_ACCEL set; 1 when the hotkey is empty or invalid.
+resolve_hotkey_accelerator() {
+  local env_var="$1" default_spec="$2" label="$3" spec
+  HOTKEY_ACCEL=""
   # Prefer the shared interactive press-to-capture engine (returns a GTK
   # accelerator directly, converting friendly env/default specs). Fall back to
   # the friendly text prompt + accelerator.py when the shared helper is absent.
   if declare -F isc_capture_hotkey >/dev/null 2>&1; then
-    accel="$(ISC_HOTKEY_CONFLICTS_FN=hwt_conflict_candidates \
+    HOTKEY_ACCEL="$(ISC_HOTKEY_CONFLICTS_FN=hwt_conflict_candidates \
       isc_capture_hotkey "$env_var" "$default_spec" "$label")"
-    if [[ -z "$accel" ]]; then
+    if [[ -z "$HOTKEY_ACCEL" ]]; then
       install_log_error "empty hotkey for $label"
       msg "No hotkey captured for $label; not binding this component."
       return 1
     fi
   else
     spec="$(resolve_hotkey_spec "$env_var" "$default_spec" "$label")"
-    if ! accel="$(hwt_bin accelerator "$spec" 2>/dev/null)"; then
+    if ! HOTKEY_ACCEL="$(hwt_bin accelerator "$spec" 2>/dev/null)"; then
       install_log_error "invalid hotkey spec '$spec' for $label"
       msg "Invalid hotkey '$spec' for $label; not binding this component."
       return 1
     fi
   fi
+}
 
+# Resolve, convert, set, and de-conflict a single hotkey component.
+# Arguments: $1 - schema key; $2 - env var; $3 - default friendly spec;
+#            $4 - human label. Returns: 0 on success; 1 on an invalid spec.
+apply_hotkey() {
+  local key="$1" env_var="$2" default_spec="$3" label="$4" accel
+  resolve_hotkey_accelerator "$env_var" "$default_spec" "$label" || return 1
+  accel="$HOTKEY_ACCEL"
   msg "Binding $label to $accel"
   hotkey_tools_set_strv_value "$key" "$accel"
   release_conflicting_bindings "$accel"
@@ -407,28 +418,9 @@ install_open_kitty_sort_script() {
 configure_open_kitty_sort_hotkey() {
   install_open_kitty_sort_script || return 1
 
-  local accel spec
-  # Prefer the shared interactive press-to-capture engine (returns a GTK
-  # accelerator directly, converting friendly env/default specs). Fall back to
-  # the friendly text prompt + accelerator.py when the shared helper is absent —
-  # the same resolution flow apply_hotkey uses for the pointer hotkeys.
-  if declare -F isc_capture_hotkey >/dev/null 2>&1; then
-    accel="$(ISC_HOTKEY_CONFLICTS_FN=hwt_conflict_candidates \
-      isc_capture_hotkey HWT_OPEN_KITTY_SORT_HOTKEY super+less "open kitty and sort windows")"
-    if [[ -z "$accel" ]]; then
-      install_log_error "empty hotkey for open kitty and sort windows"
-      msg "No hotkey captured for open kitty and sort windows; not binding this component."
-      return 1
-    fi
-  else
-    spec="$(resolve_hotkey_spec HWT_OPEN_KITTY_SORT_HOTKEY super+less "open kitty and sort windows")"
-    if ! accel="$(hwt_bin accelerator "$spec" 2>/dev/null)"; then
-      install_log_error "invalid hotkey spec '$spec' for open kitty and sort windows"
-      msg "Invalid hotkey '$spec' for open kitty and sort windows; not binding this component."
-      return 1
-    fi
-  fi
-
+  local accel
+  resolve_hotkey_accelerator HWT_OPEN_KITTY_SORT_HOTKEY 'super+less' "open kitty and sort windows" || return 1
+  accel="$HOTKEY_ACCEL"
   msg "Binding open kitty and sort windows to $accel"
   # Register the GNOME custom keybinding: list its path among the active
   # custom-keybindings, then set the relocatable name/command/binding keys. The
