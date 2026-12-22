@@ -104,9 +104,9 @@ build_with_cargo() {
   (
     cd "$REPO_ROOT"
     cargo build --release --locked --bin hwt-tools
+    mkdir -p "$DIST_DIR"
+    install -m 0755 "${CARGO_TARGET_DIR:-target}/release/hwt-tools" "$DIST_BIN"
   )
-  mkdir -p "$DIST_DIR"
-  install -m 0755 "$TARGET_BIN" "$DIST_BIN"
 }
 
 container_engine() {
