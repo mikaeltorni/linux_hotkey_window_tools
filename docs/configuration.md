@@ -108,7 +108,6 @@ in GSettings), so there is nothing to overwrite on the user's system.
 | `HWT_BIN` | Prebuilt `hwt-tools` binary path (skips the build) | unset (build on demand) | `lib/hwt_bin.sh`, `lib/hotkey_tools.sh` |
 | `HWT_TOOLS_BIN` | Runtime path of the deployed `hwt-tools` in the sort helper | `~/.local/share/linux_hotkey_window_tools/lib/hwt-tools` | `lib/automatic_window_tiling.sh` |
 | `HWT_RUST_IMAGE` | Docker image used to build `hwt-tools` | `rust:1.99.1-bookworm` | `scripts/build_hwt_tools.sh` |
-| `HWT_VM_TEST` | Set to `1` only inside the disposable X11 test VM for the live resize check | unset | `tests/check_vm_resize.py` |
 
 ## `hwt-tools` command reference
 
@@ -122,6 +121,6 @@ Installed to `~/.local/bin/hwt-tools`:
 | `hwt-tools conflict-candidates` | List all scannable binding candidates. |
 | `hwt-tools tiling resolve\|xdotool-spec\|convert <accel>\|trigger` | Resolve the automatic-window-tiling sort accelerator, convert it to an xdotool spec, or trigger the sort via xdotool. |
 
-Other environment overrides: `HWT_VM_TEST=1` for the live X11 resize check,
+Environment overrides for the tiling step:
 `HWT_OPEN_KITTY_SORT_DELAY` (default 2 s), `HWT_OPEN_KITTY_SORT_HOTKEY` (fallback
 chain: env → `automatic-window-tiling@local` binding → `<Super>t`).

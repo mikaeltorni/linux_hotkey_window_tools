@@ -57,6 +57,45 @@ uses a live check where deterministic and otherwise an install receipt under
 `${XDG_STATE_HOME:-~/.local/state}/isc/receipts/`; a component without a reversal
 step simply clears that receipt on uninstall.
 
+## What the installer changes
+
+| What | Where |
+| --- | --- |
+| The GNOME extension, installed whichever shortcuts you choose | `~/.local/share/gnome-shell/extensions/window-move-resize@local` |
+| Kitty shortcut script (`open_kitty_sort_hotkey` only) | `~/.local/bin/open-kitty-and-sort.sh` |
+| Kitty shortcut support files (`open_kitty_sort_hotkey` only) | `~/.local/share/linux_hotkey_window_tools/lib/` |
+| Shortcuts and the list of enabled extensions | Your GNOME settings. See [every setting](configuration.md#gnome-settings-the-installer-changes). |
+| Which components are installed | `~/.local/state/isc/receipts/` |
+
+The installer also turns on GNOME's switch for user extensions, unless you set `HWT_DISABLE_USER_EXTENSIONS=off`. It clears GNOME shortcuts that use the same keys as the ones you choose.
+
+You do not need `sudo`. The installer does not install system packages, `kitty` or `xdotool`; install those yourself if you want the Kitty shortcut. Log out and back in after the first install and after updates.
+
+## Update
+
+```bash
+git pull
+bash install.sh --detect
+bash install.sh --reconfigure move_hotkey,resize_hotkey
+```
+
+List the components you use in the last command, then log out and back in. Set custom shortcuts again in front of the command, for example `HWT_MOVE_HOTKEY=control+t`; otherwise they return to their defaults.
+
+## Remove everything
+
+`--uninstall` clears the shortcuts but leaves the extension in place. To remove both:
+
+```bash
+bash install.sh --uninstall move_hotkey,resize_hotkey,open_kitty_sort_hotkey
+gnome-extensions disable window-move-resize@local
+rm -r ~/.local/share/gnome-shell/extensions/window-move-resize@local
+rm -rf ~/.local/share/linux_hotkey_window_tools
+```
+
+Log out and back in to finish. You can then delete the checkout.
+
+GNOME shortcuts that the installer cleared are not restored. To get one back, reset it with `gsettings reset SCHEMA KEY`, using a name from [the schemas the installer checks](configuration.md#gnome-settings-the-installer-changes).
+
 ## Installer lifecycle
 
 Run these commands from this checkout. The component IDs printed by discovery
