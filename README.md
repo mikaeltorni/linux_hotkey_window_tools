@@ -50,6 +50,7 @@ The installer removes only the GNOME default shortcuts that conflict with the ke
 - **Tested on:** Ubuntu 24.04.5 LTS (x86_64) with GNOME Shell 46 on X11, in a virtual machine. The default shortcuts and the active extension were detected there.
 - **Declared support:** GNOME Shell 45–50, from the extension's metadata. Versions other than 46 are not covered by that test.
 - Bash and Python 3, plus Cargo, or Docker/Podman when Cargo is missing, to build the small Rust helper.
+- `glib-compile-schemas`, from the Ubuntu package `libglib2.0-bin`. The installer stops if it is missing.
 - For the Kitty shortcut only: `kitty`, `xdotool`, and [Linux Automatic Window Tiling](https://github.com/mikaeltorni/linux_automatic_window_tiling) for the tiling step.
 - No accounts or API keys.
 
@@ -80,6 +81,8 @@ bash install.sh --uninstall move_hotkey
 After an update, log out and back in to load changed extension code. Uninstalling a component clears its shortcut; the extension files stay in place.
 
 [Installer commands](docs/installer.md) covers `--all`, `--default`, `--config`, `--export-selection` and the menu keys.
+
+See [what the installer changes](docs/installer.md#what-the-installer-changes) and [how to remove everything](docs/installer.md#remove-everything), including the extension files.
 
 ## Configuration
 
