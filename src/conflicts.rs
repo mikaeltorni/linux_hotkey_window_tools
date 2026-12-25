@@ -63,25 +63,41 @@ pub fn run_conflicts(args: &[String]) -> i32 {
     0
 }
 
-/// CLI: `conflict-candidates` reading full `schema key value` rows on stdin.
-pub fn run_candidates() -> i32 {
-    let mut stdin = String::new();
-    let _ = io::stdin().read_to_string(&mut stdin);
-    for line in stdin.lines() {
-        let line = line.trim_end();
-        if line.is_empty() {
+/// Expand full `<schema> <key> <value>` rows into one entry per stored accelerator.
+///
+/// Parameters: listing - `gsettings list-recursively` output.
+/// Returns: `<schema> <key><TAB><accelerator>` rows, without empty accelerators.
+pub fn candidate_rows(listing: &str) -> Vec<String> {
+    logging::debug(format!("candidate_rows bytes={}", listing.len()));
+    let mut rows = Vec::new();
+    for line in listing.lines() {
+        let mut parts = line.trim_end().splitn(3, ' ');
+        let (Some(schema), Some(key), Some(raw)) = (parts.next(), parts.next(), parts.next())
+        else {
             continue;
-        }
-        let mut parts = line.splitn(3, ' ');
-        let Some(schema) = parts.next() else { continue };
-        let Some(key) = parts.next() else { continue };
-        let Some(raw) = parts.next() else { continue };
+        };
         for accel in parse_strv(Some(raw)) {
             if !accel.is_empty() {
-                println!("{schema} {key}\t{accel}");
+                rows.push(format!("{schema} {key}\t{accel}"));
             }
         }
     }
+    logging::debug(format!("candidate_rows -> {} rows", rows.len()));
+    rows
+}
+
+/// CLI: `conflict-candidates` reading full `schema key value` rows on stdin.
+///
+/// Parameters: none.
+/// Returns: exit status 0.
+pub fn run_candidates() -> i32 {
+    logging::debug("conflict-candidates parameters=none");
+    let mut stdin = String::new();
+    let _ = io::stdin().read_to_string(&mut stdin);
+    for row in candidate_rows(&stdin) {
+        println!("{row}");
+    }
+    logging::debug("conflict-candidates -> 0");
     0
 }
 

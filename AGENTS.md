@@ -47,7 +47,7 @@ sibling checkout or private download; regenerate it from the framework owner:
   (`HWT_MOVE_HOTKEY` / `HWT_RESIZE_HOTKEY` / `HWT_OPEN_KITTY_SORT_HOTKEY`) → interactive
   prompt on a TTY → built-in default, so automated/clean-install runs never
   block.
-- **Conflict release:** `hwt-tools conflicts` normalizes accelerators
+- **Conflict release:** `hwt-tools settings` normalizes accelerators
   (order- and case-insensitive) so only the GNOME defaults that genuinely
   collide with a *chosen* accelerator are freed. Do not hardcode a fixed
   unbinding list.

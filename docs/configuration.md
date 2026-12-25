@@ -101,7 +101,7 @@ in GSettings), so there is nothing to overwrite on the user's system.
 | `HWT_OPEN_KITTY_SORT_HOTKEY` | Hotkey for the "open kitty and sort" custom keybinding; also the runtime fallback read by the deployed script | `super+less` (`<Super>t`) | `lib/hotkey_tools.sh`, `src/tiling.rs` |
 | `HWT_OPEN_KITTY_SORT_DELAY` | Max seconds the deployed script waits for the new kitty window before sorting (runtime) | `2` | `src/kitty_sort.rs` |
 | `HWT_DISABLE_USER_EXTENSIONS` | Installer knob: `on` writes `org.gnome.shell disable-user-extensions false`, `off` skips the write | `on` | `lib/hotkey_tools.sh` (`due_write_disable_user_extensions`) |
-| `HWT_CURRENT` | Current gsettings string-array value for `hwt-tools gsettings-strv append\|remove` | unset (`[]`) | `lib/hotkey_tools.sh`, read: `src/gsettings_strv.rs` |
+| `HWT_CURRENT` | Current gsettings string-array value for `hwt-tools gsettings-strv append\|remove` | unset (`[]`) | `src/gsettings_strv.rs` |
 | `HWT_LOG_DIR` | Directory for the `hwt-tools` log file | `<repo>/.log` | read: `src/logging.rs` |
 | `HWT_INSTALL_LOG_DIR` | Installer log directory | `<repo>/.log` | `lib/bash_logging.sh` |
 | `HWT_INSTALL_LOG_FILE` | Installer log file | `$HWT_INSTALL_LOG_DIR/install.log` | `lib/bash_logging.sh` |
@@ -126,3 +126,4 @@ Environment overrides for the tiling step:
 `HWT_OPEN_KITTY_SORT_DELAY` (default 2 s), `HWT_OPEN_KITTY_SORT_HOTKEY` (fallback
 chain: env → `automatic-window-tiling@local` binding → `<Super>t`).
 | `hwt-tools open-kitty-sort` | Open kitty, pin the new window to the active workspace and monitor, then trigger the sort. |
+| `hwt-tools settings bind\|bind-command\|unbind-command\|enable-extension\|candidates …` | Used by the installer to change GNOME shortcuts and free colliding defaults. |

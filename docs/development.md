@@ -25,6 +25,8 @@
   arrays, and resolves/triggers the automatic-window-tiling hotkey.
 - `lib/bash_logging.sh` — centralized best-effort file logger for the Bash
   installer (writes to `.log/install.log`).
+- `src/settings.rs` — `hwt-tools settings`, the installer's GNOME settings changes
+  and conflict release.
 - `src/kitty_sort.rs` — `hwt-tools open-kitty-sort`, the runtime helper bound to the
   open-kitty-and-sort GNOME custom keybinding: opens `kitty`, waits briefly,
   then triggers the window-sort (automatic tiling) hotkey.

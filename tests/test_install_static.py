@@ -137,8 +137,6 @@ def test_hotkey_library_defines_core_and_component_functions():
         "install_extension_core()",
         "configure_move_hotkey()",
         "configure_resize_hotkey()",
-        "release_conflicting_bindings()",
-        "resolve_hotkey_spec()",
     ):
         assert fn in source
 
@@ -165,7 +163,6 @@ def test_hotkey_library_defines_open_kitty_sort_functions():
         "configure_open_kitty_sort_hotkey()",
         "detect_open_kitty_sort_hotkey()",
         "uninstall_open_kitty_sort_hotkey()",
-        "hwt_clear_custom_keybinding()",
     ):
         assert fn in source
     assert "hwt-tools" in source
@@ -185,7 +182,6 @@ def test_open_kitty_sort_uses_custom_keybinding_not_schema():
     assert "open-kitty-sort" not in schema
     assert "open_kitty_sort" not in schema
     source = HOTKEY_TOOLS.read_text(encoding="utf-8")
-    assert "org.gnome.settings-daemon.plugins.media-keys.custom-keybinding" in source
     assert "/custom-keybindings/open-kitty-sort/" in source
 
 
@@ -195,7 +191,7 @@ def test_uninstall_open_kitty_sort_clears_custom_keybinding():
     source = HOTKEY_TOOLS.read_text(encoding="utf-8")
     start = source.index("uninstall_open_kitty_sort_hotkey() {")
     body = source[start : start + 400]
-    assert "hwt_clear_custom_keybinding" in body
+    assert "hwt_settings unbind-command" in body
 
 
 def test_move_resize_uninstall_functions_clear_their_own_keys():

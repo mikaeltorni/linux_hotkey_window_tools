@@ -1,39 +1,19 @@
 #!/usr/bin/env bash
 # hotkey_tools.sh - install library for the window move/resize extension.
 #
-# Sourced by install.sh after the shared component framework + install helpers
-# are loaded (it relies on run_as_target/msg from installer_helpers.sh and the
-# install_log_* helpers from lib/bash_logging.sh). Defines the always-installed
-# extension core plus one configure_* function per selectable hotkey component.
+# Sourced by install.sh after the shared component framework (run_as_target, msg,
+# need_cmd, is_root, isc_capture_hotkey) and the install_log_* helpers. It copies
+# files and routes components; `hwt-tools settings` changes the GNOME shortcuts.
 #
 # The extension itself is the core: it installs and is enabled no matter which
-# hotkeys the user selects, so the program works on its own. Each hotkey is an
-# optional, fully customizable module — the user picks the accelerator (friendly
-# "control+t" / "alt+super+w" syntax) and only the GNOME defaults that collide
-# with the chosen accelerator are released.
-#
-# Functions:
-#   hotkey_tools_set_strv_value    - set an extension schema key to one accelerator.
-#   remove_strv_value              - drop a value from a gsettings string-array key.
-#   install_extension_core         - copy/compile/enable the extension (always).
-#   due_write_disable_user_extensions - write disable-user-extensions=false unless
-#                                     HWT_DISABLE_USER_EXTENSIONS=off (invalid rejected).
-#   resolve_hotkey_spec            - choose a friendly hotkey spec (env/prompt/default).
-#   resolve_hotkey_accelerator     - resolve a hotkey spec to a GTK accelerator.
-#   release_conflicting_bindings   - free GNOME defaults that shadow an accelerator.
-#   apply_hotkey                   - resolve, convert, set, and de-conflict one hotkey.
-#   configure_move_hotkey          - install the pointer move hotkey component.
-#   configure_resize_hotkey        - install the pointer resize hotkey component.
-#   install_open_kitty_sort_script - deploy the open-kitty-and-sort helper script.
-#   configure_open_kitty_sort_hotkey - bind the launch-kitty-and-sort custom keybinding.
-#   detect_open_kitty_sort_hotkey  - report whether the custom keybinding is registered.
-#   uninstall_open_kitty_sort_hotkey - remove the custom keybinding and helper script.
+# hotkeys the user selects. Each hotkey is an optional component with a
+# configure_*, detect_* and uninstall_* function named in installer/components.sh.
 
 EXTENSION_ID="window-move-resize@local"
 SCHEMA_ID="org.gnome.shell.extensions.window-move-resize"
 GSCHEMA_FILE="org.gnome.shell.extensions.window-move-resize.gschema.xml"
 
-# Directory holding this library and the Python helpers it shells out to.
+# This library's directory, used to find the extension's source files.
 HOTKEY_TOOLS_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # Populated by install_extension_core: the installed extension directory and the
@@ -41,26 +21,14 @@ HOTKEY_TOOLS_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 EXTENSION_TARGET_DIR=""
 EXTENSION_SCHEMA_DIR=""
 
-# GNOME schemas scanned for accelerators that would shadow a user-selected
-# hotkey. The extension's own schema is intentionally excluded so we never strip
-# the binding we are setting.
-GNOME_KEYBINDING_SCHEMAS=(
-  "org.gnome.desktop.wm.keybindings"
-  "org.gnome.shell.keybindings"
-  "org.gnome.mutter.keybindings"
-  "org.gnome.mutter.wayland.keybindings"
-  "org.gnome.settings-daemon.plugins.media-keys"
-)
-
 # GNOME custom-keybinding owned by the open-kitty-and-sort component. Unlike
 # the hold-to-act pointer gestures, this is a one-shot "launch kitty then sort"
 # command: it is bound as a stock GNOME custom keybinding (a relocatable
 # media-keys schema instance) that runs the helper script, NOT as a key on this
 # extension's schema. The component (re)registers it when selected; the
-# component's uninstall_* function removes it (see hwt_clear_custom_keybinding).
+# component's uninstall_* function removes it.
 MEDIAKEYS_SCHEMA="org.gnome.settings-daemon.plugins.media-keys"
 MEDIAKEYS_CUSTOM_KEY="custom-keybindings"
-CUSTOM_KEYBINDING_REL_SCHEMA="org.gnome.settings-daemon.plugins.media-keys.custom-keybinding"
 OPEN_KITTY_SORT_CUSTOM_PATH="/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/open-kitty-sort/"
 OPEN_KITTY_SORT_CUSTOM_NAME="Open kitty and sort windows"
 OPEN_KITTY_SORT_SCRIPT_NAME="open-kitty-and-sort.sh"
@@ -68,37 +36,13 @@ OPEN_KITTY_SORT_SCRIPT_NAME="open-kitty-and-sort.sh"
 # custom keybinding's command points at.
 OPEN_KITTY_SORT_SCRIPT_TARGET=""
 
-# Set one extension schema key to a single-element accelerator array, using the
-# freshly compiled schema directory so the key resolves before GNOME reloads.
-# Arguments: $1 - key name; $2 - GTK accelerator (e.g. "<Alt><Super>w").
-# Returns: 0.
-hotkey_tools_set_strv_value() {
-  local key="$1" accel="$2"
-  install_log_info "setting $SCHEMA_ID $key to '$accel'"
-  run_as_target gsettings --schemadir "$EXTENSION_SCHEMA_DIR" \
-    set "$SCHEMA_ID" "$key" "['${accel//\'/\\\'}']"
-}
-
-# Drop a value from a gsettings string-array key, keeping re-runs idempotent.
-# Arguments: $1 - schema; $2 - key; $3 - value to remove.
-# Returns: 0.
-remove_strv_value() {
-  local schema="$1" key="$2" value="$3" current new_value
-  install_log_info "ensuring gsettings value '$value' is absent at $schema $key"
-  current="$(run_as_target gsettings get "$schema" "$key" 2>/dev/null || printf '[]')"
-  new_value="$(HWT_CURRENT="$current" hwt_bin gsettings-strv remove "$value")"
-  run_as_target gsettings set "$schema" "$key" "$new_value"
-}
-
-# Add a value to a gsettings string-array key, de-duplicating existing entries.
-# Arguments: $1 - schema; $2 - key; $3 - value to ensure present.
-# Returns: 0.
-append_strv_value() {
-  local schema="$1" key="$2" value="$3" current new_value
-  install_log_info "ensuring gsettings value '$value' is present at $schema $key"
-  current="$(run_as_target gsettings get "$schema" "$key" 2>/dev/null || printf '[]')"
-  new_value="$(HWT_CURRENT="$current" hwt_bin gsettings-strv append "$value")"
-  run_as_target gsettings set "$schema" "$key" "$new_value"
+# hwt_settings - change or read GNOME settings as the target user.
+# Arguments: `hwt-tools settings` arguments. Returns: its exit status; 1 when
+# hwt-tools is unavailable.
+hwt_settings() {
+  ensure_hwt_bin || return 1
+  install_log_info "hwt-tools settings $*"
+  run_as_target "$HWT_BIN" settings "$@"
 }
 
 # due_write_disable_user_extensions — write
@@ -166,7 +110,7 @@ install_extension_core() {
     install_log_error "install_extension_core: disable-user-extensions write failed (rc=$rc)"
     return "$rc"
   fi
-  append_strv_value org.gnome.shell enabled-extensions "$EXTENSION_ID"
+  hwt_settings enable-extension "$EXTENSION_ID" || return 1
   # Best-effort in-place enable, dispatched in the BACKGROUND so it can never
   # block the installer. `gnome-extensions enable` is a synchronous D-Bus call
   # into GNOME Shell that can hang for minutes on a fresh install or an
@@ -179,124 +123,36 @@ install_extension_core() {
   install_log_info "extension core installed"
 }
 
-# hwt_clear_custom_keybinding - remove a GNOME custom keybinding registration.
-# Called from the component's uninstall_* function only: install runs must never
-# clear bindings of components they were not asked to touch. Drops the path from
-# the media-keys custom-keybindings list and resets the relocatable
-# name/command/binding keys. Best-effort: ignores failures when nothing is set.
-# Arguments: $1 - custom-keybinding settings path. Returns: 0.
-hwt_clear_custom_keybinding() {
-  local path="$1"
-  install_log_info "clearing custom keybinding at $path"
-  remove_strv_value "$MEDIAKEYS_SCHEMA" "$MEDIAKEYS_CUSTOM_KEY" "$path" 2>/dev/null || true
-  run_as_target gsettings reset "$CUSTOM_KEYBINDING_REL_SCHEMA:$path" name 2>/dev/null || true
-  run_as_target gsettings reset "$CUSTOM_KEYBINDING_REL_SCHEMA:$path" command 2>/dev/null || true
-  run_as_target gsettings reset "$CUSTOM_KEYBINDING_REL_SCHEMA:$path" binding 2>/dev/null || true
-}
-
-# Choose the friendly hotkey spec for a component. An explicit environment
-# variable wins (used by the master installer / automated runs); otherwise an
-# interactive terminal is prompted, with the documented "control+t" syntax;
-# otherwise the built-in default is used so piped/non-interactive runs never
-# block. Prints the chosen friendly spec to stdout.
-# Arguments: $1 - env var name; $2 - default friendly spec; $3 - human label.
-# Returns: 0.
-resolve_hotkey_spec() {
-  local env_var="$1" default_spec="$2" label="$3" chosen=""
-
-  if [[ -n "${!env_var:-}" ]]; then
-    chosen="${!env_var}"
-    install_log_info "using $env_var='$chosen' for $label"
-  elif [[ -t 0 && -t 1 ]]; then
-    printf 'Hotkey for %s.\n' "$label" >&2
-    printf '  Syntax: modifier+key joined with "+", e.g. control+t, super+u, alt+super+w.\n' >&2
-    printf '  Press Enter to keep the default [%s]: ' "$default_spec" >&2
-    IFS= read -r chosen || chosen=""
-    chosen="${chosen## }"
-    chosen="${chosen%% }"
-    [[ -z "$chosen" ]] && chosen="$default_spec"
-    install_log_info "interactive hotkey for $label: '$chosen'"
-  else
-    chosen="$default_spec"
-    install_log_info "defaulting $label hotkey to '$chosen' (non-interactive)"
-  fi
-
-  printf '%s' "$chosen"
-}
-
-# Remove an accelerator from every GNOME default keybinding key that currently
-# holds it, so a user-selected hotkey is never shadowed by a stock binding. Only
-# the schemas in GNOME_KEYBINDING_SCHEMAS are touched; the extension's own
-# schema is never scanned. Conflicts are released solely for accelerators the
-# user actually assigns.
-# Arguments: $1 - GTK accelerator (e.g. "<Alt><Super>e"). Returns: 0.
-release_conflicting_bindings() {
-  local accel="$1" schema key stored escaped
-  for schema in "${GNOME_KEYBINDING_SCHEMAS[@]}"; do
-    # list-recursively rows are "<schema> <key> <value>"; strip the leading
-    # "<schema> " so the normalizing conflict finder sees "<key> <value>". It
-    # prints "key<TAB>stored" for each genuine collision (order/case aware).
-    escaped="${schema//./\\.}"
-    while IFS=$'\t' read -r key stored; do
-      [[ -z "$key" ]] && continue
-      install_log_info "releasing GNOME default $schema $key='$stored' (collides with '$accel')"
-      msg "Freeing GNOME default $schema/$key which collides with $accel"
-      remove_strv_value "$schema" "$key" "$stored"
-    done < <(run_as_target gsettings list-recursively "$schema" 2>/dev/null \
-              | sed -E "s/^${escaped} //" \
-              | hwt_bin conflicts "$accel" 2>/dev/null)
-  done
-}
-
-# hwt_conflict_candidates — print "schema key<TAB>accelerator" candidate lines
-# for the shared capture UI's real-time conflict warnings, covering the GNOME
-# default keybinding schemas this component de-conflicts against.
+# hwt_conflict_candidates - print "schema key<TAB>accelerator" lines for the
+# shared capture UI's real-time conflict warnings.
 hwt_conflict_candidates() {
-  local schema
-  for schema in "${GNOME_KEYBINDING_SCHEMAS[@]}"; do
-    run_as_target gsettings list-recursively "$schema" 2>/dev/null
-  done | hwt_bin conflict-candidates 2>/dev/null || true
+  hwt_settings candidates 2>/dev/null || true
 }
 
-# resolve_hotkey_accelerator - resolve one hotkey to a GTK accelerator.
+# resolve_hotkey_accelerator - choose a hotkey through the shared capture engine.
 # The result goes to HOTKEY_ACCEL instead of stdout because the prompts and msg
 # output of this step must still reach the user.
 # Arguments: $1 - env var; $2 - default friendly spec; $3 - human label.
-# Returns: 0 with HOTKEY_ACCEL set; 1 when the hotkey is empty or invalid.
+# Returns: 0 with HOTKEY_ACCEL set; 1 when the hotkey is empty.
 resolve_hotkey_accelerator() {
-  local env_var="$1" default_spec="$2" label="$3" spec
-  HOTKEY_ACCEL=""
-  # Prefer the shared interactive press-to-capture engine (returns a GTK
-  # accelerator directly, converting friendly env/default specs). Fall back to
-  # the friendly text prompt + accelerator.py when the shared helper is absent.
-  if declare -F isc_capture_hotkey >/dev/null 2>&1; then
-    HOTKEY_ACCEL="$(ISC_HOTKEY_CONFLICTS_FN=hwt_conflict_candidates \
-      isc_capture_hotkey "$env_var" "$default_spec" "$label")"
-    if [[ -z "$HOTKEY_ACCEL" ]]; then
-      install_log_error "empty hotkey for $label"
-      msg "No hotkey captured for $label; not binding this component."
-      return 1
-    fi
-  else
-    spec="$(resolve_hotkey_spec "$env_var" "$default_spec" "$label")"
-    if ! HOTKEY_ACCEL="$(hwt_bin accelerator "$spec" 2>/dev/null)"; then
-      install_log_error "invalid hotkey spec '$spec' for $label"
-      msg "Invalid hotkey '$spec' for $label; not binding this component."
-      return 1
-    fi
+  local env_var="$1" default_spec="$2" label="$3"
+  HOTKEY_ACCEL="$(ISC_HOTKEY_CONFLICTS_FN=hwt_conflict_candidates \
+    isc_capture_hotkey "$env_var" "$default_spec" "$label")"
+  if [[ -z "$HOTKEY_ACCEL" ]]; then
+    install_log_error "empty hotkey for $label"
+    msg "No hotkey captured for $label; not binding this component."
+    return 1
   fi
 }
 
-# Resolve, convert, set, and de-conflict a single hotkey component.
+# apply_hotkey - resolve and bind a single extension hotkey.
 # Arguments: $1 - schema key; $2 - env var; $3 - default friendly spec;
-#            $4 - human label. Returns: 0 on success; 1 on an invalid spec.
+#            $4 - human label. Returns: 0 on success; 1 when it was not bound.
 apply_hotkey() {
-  local key="$1" env_var="$2" default_spec="$3" label="$4" accel
+  local key="$1" env_var="$2" default_spec="$3" label="$4"
   resolve_hotkey_accelerator "$env_var" "$default_spec" "$label" || return 1
-  accel="$HOTKEY_ACCEL"
-  msg "Binding $label to $accel"
-  hotkey_tools_set_strv_value "$key" "$accel"
-  release_conflicting_bindings "$accel"
+  msg "Binding $label to $HOTKEY_ACCEL"
+  hwt_settings bind "$(hwt_schema_dir)" "$key" "$HOTKEY_ACCEL"
 }
 
 # configure_move_hotkey - install the pointer-driven window move hotkey.
@@ -386,31 +242,18 @@ install_open_kitty_sort_script() {
 
 # configure_open_kitty_sort_hotkey - install the helper script and bind the
 # launch-kitty-and-sort GNOME custom keybinding. The accelerator is resolved the
-# same way as the pointer hotkeys (shared capture engine or friendly prompt +
-# accelerator.py); default is super+less (the "<" key, left of Z on Nordic
+# same way as the pointer hotkeys (shared capture engine);
+# default is super+less (the "<" key, left of Z on Nordic
 # layouts). Only GNOME defaults that collide with the chosen accelerator are
 # freed. Customizable via HWT_OPEN_KITTY_SORT_HOTKEY (friendly syntax).
 # Returns: 0 on success; 1 when the hotkey is empty/invalid or the script is
 # missing.
 configure_open_kitty_sort_hotkey() {
   install_open_kitty_sort_script || return 1
-
-  local accel
-  resolve_hotkey_accelerator HWT_OPEN_KITTY_SORT_HOTKEY 'super+less' "open kitty and sort windows" || return 1
-  accel="$HOTKEY_ACCEL"
-  msg "Binding open kitty and sort windows to $accel"
-  # Register the GNOME custom keybinding: list its path among the active
-  # custom-keybindings, then set the relocatable name/command/binding keys. The
-  # command points at the freshly installed helper script.
-  append_strv_value "$MEDIAKEYS_SCHEMA" "$MEDIAKEYS_CUSTOM_KEY" "$OPEN_KITTY_SORT_CUSTOM_PATH"
-  run_as_target gsettings set "$CUSTOM_KEYBINDING_REL_SCHEMA:$OPEN_KITTY_SORT_CUSTOM_PATH" \
-    name "'$OPEN_KITTY_SORT_CUSTOM_NAME'"
-  run_as_target gsettings set "$CUSTOM_KEYBINDING_REL_SCHEMA:$OPEN_KITTY_SORT_CUSTOM_PATH" \
-    command "'$OPEN_KITTY_SORT_SCRIPT_TARGET'"
-  run_as_target gsettings set "$CUSTOM_KEYBINDING_REL_SCHEMA:$OPEN_KITTY_SORT_CUSTOM_PATH" \
-    binding "'$accel'"
-  release_conflicting_bindings "$accel"
-
+  resolve_hotkey_accelerator HWT_OPEN_KITTY_SORT_HOTKEY "super+less" "open kitty and sort windows" || return 1
+  msg "Binding open kitty and sort windows to $HOTKEY_ACCEL"
+  hwt_settings bind-command "$OPEN_KITTY_SORT_CUSTOM_PATH" "$OPEN_KITTY_SORT_CUSTOM_NAME" \
+    "$OPEN_KITTY_SORT_SCRIPT_TARGET" "$HOTKEY_ACCEL" || return 1
   # Informational (non-fatal): the helper script simulates the sort hotkey via
   # xdotool, which is not present on a clean install. Note it so the user knows
   # the auto-sort needs a key simulator while kitty still opens regardless.
@@ -431,6 +274,6 @@ detect_open_kitty_sort_hotkey() {
 # (path + relocatable keys) and delete the helper script (best-effort).
 uninstall_open_kitty_sort_hotkey() {
   msg "Removing open-kitty-and-sort custom keybinding"
-  hwt_clear_custom_keybinding "$OPEN_KITTY_SORT_CUSTOM_PATH"
+  hwt_settings unbind-command "$OPEN_KITTY_SORT_CUSTOM_PATH" || true
   rm -f "$TARGET_HOME/.local/bin/$OPEN_KITTY_SORT_SCRIPT_NAME" 2>/dev/null || true
 }
