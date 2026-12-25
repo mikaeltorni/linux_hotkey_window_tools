@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -11,19 +10,6 @@ INSTALL = ROOT / "install.sh"
 COMPONENTS = ROOT / "installer" / "components.sh"
 HOTKEY_TOOLS = ROOT / "lib" / "hotkey_tools.sh"
 SCHEMA = ROOT / "schemas" / "org.gnome.shell.extensions.window-move-resize.gschema.xml"
-OPEN_KITTY_SORT_SCRIPT = ROOT / "scripts" / "open-kitty-and-sort.sh"
-AUTOMATIC_WINDOW_TILING_SH = ROOT / "lib" / "automatic_window_tiling.sh"
-HWT_TOOLS_SRC = ROOT / "src" / "main.rs"
-
-
-def test_shell_wrapper_does_not_reimplement_unused_gtk_to_xdotool():
-    """Callers use resolve/trigger; GTK conversion lives in hwt-tools."""
-    source = AUTOMATIC_WINDOW_TILING_SH.read_text(encoding="utf-8")
-    assert "gtk_to_xdotool()" not in source
-    assert "resolve_sort_accel()" in source
-    assert "trigger_automatic_window_tiling()" in source
-    rust = HWT_TOOLS_SRC.read_text(encoding="utf-8")
-    assert "tiling" in rust
 
 
 def test_installer_loads_shared_component_framework():
@@ -151,8 +137,6 @@ def test_hotkey_library_defines_core_and_component_functions():
         "install_extension_core()",
         "configure_move_hotkey()",
         "configure_resize_hotkey()",
-        "release_conflicting_bindings()",
-        "resolve_hotkey_spec()",
     ):
         assert fn in source
 
@@ -179,7 +163,6 @@ def test_hotkey_library_defines_open_kitty_sort_functions():
         "configure_open_kitty_sort_hotkey()",
         "detect_open_kitty_sort_hotkey()",
         "uninstall_open_kitty_sort_hotkey()",
-        "hwt_clear_custom_keybinding()",
     ):
         assert fn in source
     assert "hwt-tools" in source
@@ -191,24 +174,6 @@ def test_open_kitty_sort_is_customizable_via_environment():
     assert "HWT_OPEN_KITTY_SORT_HOTKEY" in source
 
 
-def test_open_kitty_sort_script_is_valid_bash_and_present():
-    assert OPEN_KITTY_SORT_SCRIPT.is_file(), "open-kitty-and-sort.sh missing"
-    assert AUTOMATIC_WINDOW_TILING_SH.is_file(), "automatic_window_tiling.sh missing"
-    assert HWT_TOOLS_SRC.is_file(), "hwt-tools Rust source missing"
-    source = OPEN_KITTY_SORT_SCRIPT.read_text(encoding="utf-8")
-    assert "kitty" in source
-    assert "xdotool" in source
-    assert "HWT_OPEN_KITTY_SORT_DELAY" in source
-    assert "automatic_window_tiling.sh" in source
-    assert "trigger_automatic_window_tiling" in source
-    result = subprocess.run(
-        ["bash", "-n", str(OPEN_KITTY_SORT_SCRIPT)],
-        capture_output=True,
-        text=True,
-    )
-    assert result.returncode == 0, result.stderr
-
-
 def test_open_kitty_sort_uses_custom_keybinding_not_schema():
     # The launch-kitty-and-sort hotkey is a GNOME custom keybinding, not a key on
     # this extension's schema, so it needs no GNOME Shell reload and the schema
@@ -217,7 +182,6 @@ def test_open_kitty_sort_uses_custom_keybinding_not_schema():
     assert "open-kitty-sort" not in schema
     assert "open_kitty_sort" not in schema
     source = HOTKEY_TOOLS.read_text(encoding="utf-8")
-    assert "org.gnome.settings-daemon.plugins.media-keys.custom-keybinding" in source
     assert "/custom-keybindings/open-kitty-sort/" in source
 
 
@@ -227,7 +191,7 @@ def test_uninstall_open_kitty_sort_clears_custom_keybinding():
     source = HOTKEY_TOOLS.read_text(encoding="utf-8")
     start = source.index("uninstall_open_kitty_sort_hotkey() {")
     body = source[start : start + 400]
-    assert "hwt_clear_custom_keybinding" in body
+    assert "hwt_settings unbind-command" in body
 
 
 def test_move_resize_uninstall_functions_clear_their_own_keys():

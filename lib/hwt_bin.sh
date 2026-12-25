@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
-# hwt_bin.sh — Resolve and invoke the hwt-tools Rust helper.
+# hwt_bin.sh — Locate or build the hwt-tools Rust helper.
 #
 # Sourced by install.sh after SCRIPT_DIR is set. Builds the binary on demand
 # via scripts/build_hwt_tools.sh.
 #
 # Public functions:
 #   ensure_hwt_bin  — build/locate dist/hwt-tools; sets HWT_BIN
-#   hwt_bin         — ensure_hwt_bin then run it with "$@"
 
 # ensure_hwt_bin — Locate or build dist/hwt-tools; export HWT_BIN.
 ensure_hwt_bin() {
@@ -33,10 +32,4 @@ ensure_hwt_bin() {
   bin="$(bash "$build_script" --print)" || return 1
   HWT_BIN="$bin"
   export HWT_BIN
-}
-
-# hwt_bin — Run the helper CLI.
-hwt_bin() {
-  ensure_hwt_bin || return 1
-  "$HWT_BIN" "$@"
 }

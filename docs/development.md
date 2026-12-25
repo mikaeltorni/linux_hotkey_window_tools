@@ -6,7 +6,7 @@
 
 - A GNOME Shell extension (`extension.js`) implementing the two hold-to-act
   pointer gestures and their lifecycle.
-- A helper script (`scripts/open-kitty-and-sort.sh`) bound to a GNOME custom
+- A helper command (`hwt-tools open-kitty-sort`) bound to a GNOME custom
   keybinding that launches `kitty` and triggers the window-sort hotkey.
 - A Bash installer built on the shared component framework
   (`linux_installation_scripts_functions`), following the root-optional
@@ -25,7 +25,9 @@
   arrays, and resolves/triggers the automatic-window-tiling hotkey.
 - `lib/bash_logging.sh` — centralized best-effort file logger for the Bash
   installer (writes to `.log/install.log`).
-- `scripts/open-kitty-and-sort.sh` — runtime helper bound to the
+- `src/settings.rs` — `hwt-tools settings`, the installer's GNOME settings changes
+  and conflict release.
+- `src/kitty_sort.rs` — `hwt-tools open-kitty-sort`, the runtime helper bound to the
   open-kitty-and-sort GNOME custom keybinding: opens `kitty`, waits briefly,
   then triggers the window-sort (automatic tiling) hotkey.
 - `extension.js` — the GNOME Shell extension entry point and gesture state
