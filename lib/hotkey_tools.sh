@@ -64,10 +64,6 @@ CUSTOM_KEYBINDING_REL_SCHEMA="org.gnome.settings-daemon.plugins.media-keys.custo
 OPEN_KITTY_SORT_CUSTOM_PATH="/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/open-kitty-sort/"
 OPEN_KITTY_SORT_CUSTOM_NAME="Open kitty and sort windows"
 OPEN_KITTY_SORT_SCRIPT_NAME="open-kitty-and-sort.sh"
-# Runtime helper source (repo root /scripts); installed to ~/.local/bin/ by
-# install_open_kitty_sort_script. Resolved lazily so the path is correct whether
-# the library is sourced from a checkout or a copied tree.
-OPEN_KITTY_SORT_SCRIPT_SRC="$HOTKEY_TOOLS_LIB_DIR/../scripts/$OPEN_KITTY_SORT_SCRIPT_NAME"
 # Populated by install_open_kitty_sort_script: the deployed helper path the
 # custom keybinding's command points at.
 OPEN_KITTY_SORT_SCRIPT_TARGET=""
@@ -361,49 +357,30 @@ uninstall_resize_hotkey() { msg "Clearing resize-window hotkey"; hwt_clear_key "
 # kitty, waits briefly for the new window to map, then triggers the window-sort
 # (automatic-window-tiling) hotkey so the terminal is tiled with the other kitty
 # windows. It is bound as a stock GNOME custom keybinding that runs the helper
-# script scripts/open-kitty-and-sort.sh, NOT as a key on this extension's
+# `hwt-tools open-kitty-sort`, NOT as a key on this extension's
 # schema, so it needs no GNOME Shell reload. The custom keybinding is
 # (re)registered here when the component is selected; detect/uninstall remove
 # it on demand.
 
-# install_open_kitty_sort_script - copy the helper script to the target user's
-# ~/.local/bin so the custom keybinding's command can run it. Sets
-# OPEN_KITTY_SORT_SCRIPT_TARGET to the deployed path. Returns: 0 on success;
-# 1 when the source script is missing.
+# install_open_kitty_sort_script - deploy hwt-tools for the target user and link
+# the hotkey's command in ~/.local/bin to it. Sets OPEN_KITTY_SORT_SCRIPT_TARGET.
+# Returns: 0 on success; 1 when hwt-tools is unavailable.
 install_open_kitty_sort_script() {
   local target="$TARGET_HOME/.local/bin/$OPEN_KITTY_SORT_SCRIPT_NAME"
   local lib_target="$TARGET_HOME/.local/share/linux_hotkey_window_tools/lib"
-  if [[ ! -f "$OPEN_KITTY_SORT_SCRIPT_SRC" ]]; then
-    install_log_error "open-kitty-and-sort source missing at $OPEN_KITTY_SORT_SCRIPT_SRC"
-    msg "open-kitty-and-sort helper source missing; skipping component."
-    return 1
-  fi
+
+  ensure_hwt_bin || return 1
   install_log_info "installing open-kitty-and-sort helper to $target"
   msg "Installing open-kitty-and-sort helper script"
-  install -d "$(dirname "$target")"
+  install -d "$(dirname "$target")" "$lib_target"
+  install -m 0755 "$HWT_BIN" "$lib_target/hwt-tools"
+  ln -sfn "$lib_target/hwt-tools" "$target"
   if is_root; then
-    install -D -m 0755 -o "$TARGET_USER" -g "$TARGET_USER" "$OPEN_KITTY_SORT_SCRIPT_SRC" "$target"
-  else
-    install -D -m 0755 "$OPEN_KITTY_SORT_SCRIPT_SRC" "$target"
+    chown -h "$TARGET_USER:$TARGET_USER" "$lib_target/hwt-tools" "$target"
   fi
-  install_log_info "installing automatic-window-tiling shared helpers to $lib_target"
-  install -d "$lib_target"
-  ensure_hwt_bin || return 1
-  if [[ ! -f "$HOTKEY_TOOLS_LIB_DIR/automatic_window_tiling.sh" ]]; then
-    install_log_error "shared helper missing at $HOTKEY_TOOLS_LIB_DIR/automatic_window_tiling.sh"
-    msg "automatic-window-tiling helper source missing; skipping component."
-    return 1
-  fi
-  if is_root; then
-    install -m 0644 -o "$TARGET_USER" -g "$TARGET_USER" \
-      "$HOTKEY_TOOLS_LIB_DIR/automatic_window_tiling.sh" "$lib_target/automatic_window_tiling.sh"
-    install -m 0755 -o "$TARGET_USER" -g "$TARGET_USER" "$HWT_BIN" "$lib_target/hwt-tools"
-  else
-    install -m 0644 "$HOTKEY_TOOLS_LIB_DIR/automatic_window_tiling.sh" "$lib_target/automatic_window_tiling.sh"
-    install -m 0755 "$HWT_BIN" "$lib_target/hwt-tools"
-  fi
-  chmod 0755 "$lib_target/automatic_window_tiling.sh" 2>/dev/null || true
-  rm -f "$lib_target/automatic_window_tiling.py" "$lib_target/log_utils.py" "$lib_target/gsettings_strv.py"
+  # Helpers deployed by earlier versions.
+  rm -f "$lib_target/automatic_window_tiling.sh" "$lib_target/automatic_window_tiling.py" \
+    "$lib_target/log_utils.py" "$lib_target/gsettings_strv.py"
   OPEN_KITTY_SORT_SCRIPT_TARGET="$target"
 }
 

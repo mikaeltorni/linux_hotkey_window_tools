@@ -6,7 +6,8 @@
 
 use crate::logging;
 use std::env;
-use std::path::PathBuf;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 const DEFAULT_SORT_ACCELERATOR: &str = "<Super>t";
@@ -26,10 +27,6 @@ fn dirs_home() -> PathBuf {
     env::var_os("HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("."))
-}
-
-fn first_quoted_gsettings_value(raw: &str) -> String {
-    quoted_gsettings_values(raw).into_iter().next().unwrap_or_default()
 }
 
 /// Extract every quoted entry of a GVariant string-array literal.
@@ -118,7 +115,11 @@ pub fn gtk_to_xdotool(accelerator: &str) -> String {
         .replace("<Shift>", "shift+")
 }
 
-fn trigger() -> bool {
+/// Press the configured automatic-window-tiling hotkey through xdotool.
+///
+/// Parameters: none.
+/// Returns: whether xdotool accepted the key.
+pub fn trigger() -> bool {
     let xdotool = match which("xdotool") {
         Some(path) => path,
         None => {
@@ -147,11 +148,28 @@ fn trigger() -> bool {
     }
 }
 
-fn which(name: &str) -> Option<PathBuf> {
+/// Check that a path is a file someone may execute.
+///
+/// Parameters: path - candidate program.
+/// Returns: whether the file exists with an execute bit.
+pub fn is_executable(path: &Path) -> bool {
+    logging::debug(format!("is_executable path={}", path.display()));
+    let executable = path
+        .metadata()
+        .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0);
+    logging::debug(format!("is_executable -> {executable}"));
+    executable
+}
+
+/// Find a program on `PATH`.
+///
+/// Parameters: name - program name.
+/// Returns: the first executable match, or `None`.
+pub fn which(name: &str) -> Option<PathBuf> {
     env::var_os("PATH").and_then(|paths| {
         env::split_paths(&paths).find_map(|dir| {
             let candidate = dir.join(name);
-            candidate.is_file().then_some(candidate)
+            is_executable(&candidate).then_some(candidate)
         })
     })
 }
@@ -201,12 +219,6 @@ mod tests {
     fn gtk_to_xdotool_normalizes_modifiers() {
         assert_eq!(gtk_to_xdotool("<Super>t"), "super+t");
         assert_eq!(gtk_to_xdotool("<Control><Alt>t"), "ctrl+alt+t");
-    }
-
-    #[test]
-    fn first_quoted_extracts_first_entry() {
-        assert_eq!(first_quoted_gsettings_value("['<Super>t']"), "<Super>t");
-        assert_eq!(first_quoted_gsettings_value("[]"), "");
     }
 
     #[test]

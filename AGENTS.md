@@ -10,7 +10,7 @@ pointer-driven, hold-to-act window hotkeys, plus a one-shot launcher hotkey:
   window about its pinned center.
 - `open-kitty-sort` (`<Super>less`, the `<` key left of Z on Nordic layouts) —
   a GNOME custom keybinding (not an extension schema key) that runs
-  `scripts/open-kitty-and-sort.sh`: opens `kitty`, pins the new window to the
+  `hwt-tools open-kitty-sort`: opens `kitty`, pins the new window to the
   workspace that was active when the hotkey fired (so it never lands on a
   different workspace), waits up to ~2s for the new window to map (polling with
   xdotool so the sort fires the instant it appears), then triggers the
