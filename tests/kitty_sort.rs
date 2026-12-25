@@ -98,6 +98,26 @@ fn pins_the_new_window_then_sorts() {
     println!("None");
 }
 
+/// Another kitty window closing during the wait does not hide the new one.
+///
+/// Parameters: none.
+/// Returns: None.
+#[test]
+fn keeps_waiting_when_another_window_closes() {
+    println!("parameters=none");
+    let root = fixture("closes");
+    stub_xdotool(&root);
+    fs::write(root.join("windows"), "11\n").unwrap();
+    stub(
+        &root.join("bin/kitty"),
+        r#": > "$HOME/windows"; /bin/sleep 0.5; echo 22 > "$HOME/windows""#,
+    );
+    assert!(run(&root, "5").status.success());
+    let calls = fs::read_to_string(root.join("calls")).unwrap();
+    assert!(calls.contains("set_desktop_for_window 22 3"), "{calls}");
+    println!("None");
+}
+
 /// Without a new window the sort still runs once the delay has passed.
 ///
 /// Parameters: none.

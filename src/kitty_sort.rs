@@ -68,7 +68,7 @@ fn kitty_windows() -> Vec<String> {
     windows
 }
 
-/// Poll until the kitty window list changes or the delay has passed.
+/// Poll until a new kitty window appears or the delay has passed.
 ///
 /// Parameters: existing - window IDs present before the launch; delay - longest wait in seconds.
 /// Returns: the first new window ID, or `None`.
@@ -79,9 +79,10 @@ fn wait_for_new_window(existing: &[String], delay: f64) -> Option<String> {
     let attempts = ((delay * 10.0) as u64).max(1);
     let mut found = None;
     for _ in 0..attempts {
-        let current = kitty_windows();
-        if current != existing {
-            found = current.into_iter().find(|id| !existing.contains(id));
+        found = kitty_windows()
+            .into_iter()
+            .find(|id| !existing.contains(id));
+        if found.is_some() {
             break;
         }
         sleep(POLL_INTERVAL);
