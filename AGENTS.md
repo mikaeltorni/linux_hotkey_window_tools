@@ -59,10 +59,14 @@ clean machine.
 ## GNOME Shell reload requirements
 
 Editing `extension.js`, `metadata.json`, or anything under `schemas/` requires
-a GNOME Shell reload to take effect. Follow the `linux-configuration` skill —
-the single source of truth for GNOME reload safety: X11 in-place `Alt+F2 r`, or
-logout/login on Wayland. Never `gnome-shell --replace`, log the user out, or
-kill the Shell to force the change through.
+deploying the extension and reloading GNOME Shell before finishing so the live
+Shell loads the new code. Follow the `linux-configuration` skill — the single
+source of truth for GNOME reload safety: on X11, always run
+`"$HOME/.local/bin/gnome-shell-reload"` (plays the audible warning beeps before
+requesting an in-place restart; pre-approved without asking first), or report
+the required logout/login on Wayland. Never skip the reload after deploying
+extension edits, bypass the warning script, run `gnome-shell --replace`, log the
+user out, or kill the Shell to force the change through.
 
 Installer-side gsettings changes (`install.sh`) apply live on the next install
 run; they do not need a Shell reload.
