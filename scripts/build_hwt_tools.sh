@@ -99,14 +99,36 @@ ensure_cargo_on_path() {
   command -v cargo >/dev/null 2>&1
 }
 
+# Publish a complete executable without truncating the previous release.
+# Parameters: $1 - path to the release binary.
+# Returns: zero after replacement or a nonzero staging or rename status.
+publish_release() {
+  printf 'publish_release: source=%s\n' "$1" >&2
+  local staged status=0
+  mkdir -p "$DIST_DIR"
+  staged="$(mktemp "$DIST_DIR/.hwt-tools.XXXXXXXX")"
+  install -m 0755 "$1" "$staged" && mv -fT -- "$staged" "$DIST_BIN" || status=$?
+  if [ "$status" -ne 0 ]; then
+    rm -f -- "$staged"
+  fi
+  printf 'publish_release: status=%s\n' "$status" >&2
+  return "$status"
+}
+
+# Build and install the local Cargo release.
+# Parameters: none
+# Returns: zero on success or a nonzero failure status.
 build_with_cargo() {
+  printf 'build_with_cargo: parameters=none\n' >&2
   log "Building with local cargo…"
   (
     cd "$REPO_ROOT"
     cargo build --release --locked --bin hwt-tools
-    mkdir -p "$DIST_DIR"
-    install -m 0755 "${CARGO_TARGET_DIR:-target}/release/hwt-tools" "$DIST_BIN"
+    publish_release "${CARGO_TARGET_DIR:-target}/release/hwt-tools"
   )
+  local status=$?
+  printf 'build_with_cargo: status=%s\n' "$status" >&2
+  return "$status"
 }
 
 container_engine() {
@@ -119,12 +141,12 @@ container_engine() {
   fi
 }
 
+# Build and install the container release.
+# Parameters: $1 - available Docker or Podman command.
+# Returns: zero after publishing the release or a nonzero failure status.
 build_with_container() {
-  local engine
-  engine="$(container_engine)" || {
-    log "Neither docker nor podman is available for containerized build."
-    return 1
-  }
+  printf 'build_with_container: engine=%s\n' "$1" >&2
+  local engine="$1"
   log "Building with $engine ($RUST_IMAGE)…"
   mkdir -p "$DIST_DIR" "$REPO_ROOT/target"
   "$engine" run --rm \
@@ -134,26 +156,34 @@ build_with_container() {
     -v "$REPO_ROOT:/src:rw" \
     -w /src \
     "$RUST_IMAGE" \
-    cargo build --release --locked --bin hwt-tools
-  install -m 0755 "$TARGET_BIN" "$DIST_BIN"
+    cargo build --release --locked --bin hwt-tools >&2
+  publish_release "$TARGET_BIN"
+  local status=$?
+  printf 'build_with_container: status=%s\n' "$status" >&2
+  return "$status"
 }
 
+# Select a build source and report the installed executable.
+# Parameters: none
+# Returns: zero on success or a nonzero failure status.
 main() {
+  printf 'main: parameters=none\n' >&2
+  local engine newer
   if ensure_cargo_on_path; then
     build_with_cargo
   elif dist_is_fresh; then
     log "Using existing $DIST_BIN (cargo unavailable; sources not newer)"
-  elif build_with_container; then
-    :
+  elif engine="$(container_engine)"; then
+    build_with_container "$engine"
   elif have_binary "$TARGET_BIN"; then
-    if find "$REPO_ROOT/src" "$REPO_ROOT/Cargo.toml" "$REPO_ROOT/Cargo.lock" \
-         -type f -newer "$TARGET_BIN" 2>/dev/null | head -1 | grep -q .; then
+    newer="$(find "$REPO_ROOT/src" "$REPO_ROOT/Cargo.toml" "$REPO_ROOT/Cargo.lock" \
+      -type f -newer "$TARGET_BIN" -print -quit)"
+    if [ -n "$newer" ]; then
       log "Cannot promote stale $TARGET_BIN (sources are newer; install cargo or docker/podman)."
       exit 1
     fi
     log "WARNING: promoting existing $TARGET_BIN without rebuild (no cargo/container)"
-    mkdir -p "$DIST_DIR"
-    install -m 0755 "$TARGET_BIN" "$DIST_BIN"
+    publish_release "$TARGET_BIN"
   else
     log "Cannot build hwt-tools: install cargo (rustup or apt install cargo) or docker/podman."
     exit 1
@@ -171,6 +201,9 @@ main() {
   else
     log "Ready: $DIST_BIN"
   fi
+  local status=$?
+  printf 'main: status=%s\n' "$status" >&2
+  return "$status"
 }
 
 main "$@"

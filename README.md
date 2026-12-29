@@ -52,6 +52,7 @@ The installer removes only the GNOME default shortcuts that conflict with the ke
 - **Tested on:** Ubuntu 24.04.5 LTS (x86_64) with GNOME Shell 46 on X11, in a virtual machine. The default shortcuts and the active extension were detected there.
 - **Declared support:** GNOME Shell 45–50, from the extension's metadata. Versions other than 46 are not covered by that test.
 - Bash and Python 3, plus Cargo, or Docker/Podman when Cargo is missing, to build the small Rust helper.
+  If a build fails, the installer stops and keeps the previous helper intact. It can reuse a fresh Cargo target without rebuilding only when both Cargo and a container engine are unavailable.
 - `glib-compile-schemas`, from the Ubuntu package `libglib2.0-bin`. The installer stops if it is missing.
 - For the Kitty shortcut only: `kitty`, `xdotool`, and [Linux Automatic Window Tiling](https://github.com/mikaeltorni/linux_automatic_window_tiling) for the tiling step.
 - No accounts or API keys.
