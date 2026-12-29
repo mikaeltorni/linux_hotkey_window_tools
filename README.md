@@ -2,6 +2,8 @@
 
 This repository is part of [Mt_stack](https://github.com/mikaeltorni/mt_stack), a collection of independent Linux setup projects.
 
+`open_kitty_sort_hotkey` needs Kitty, provided by the `terminal` component in [Linux Installations Setup](https://github.com/mikaeltorni/linux_installations_setup). MT Stack reuses detected prerequisites and installs and verifies missing ones before applying your selection.
+
 Linux Hotkey Window Tools is a GNOME pointer move and resize extension for users who want hold-to-act
 shortcuts for positioning and scaling the focused window.
 Hold a shortcut and move the mouse: the window follows, with no need to grab its title bar or edges. A third shortcut opens a Kitty terminal and tiles it.
