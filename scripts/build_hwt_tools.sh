@@ -99,7 +99,11 @@ ensure_cargo_on_path() {
   command -v cargo >/dev/null 2>&1
 }
 
+# Build and install the local Cargo release.
+# Parameters: none
+# Returns: zero on success or a nonzero failure status.
 build_with_cargo() {
+  printf 'build_with_cargo: parameters=none\n' >&2
   log "Building with local cargo…"
   (
     cd "$REPO_ROOT"
@@ -107,6 +111,9 @@ build_with_cargo() {
     mkdir -p "$DIST_DIR"
     install -m 0755 "${CARGO_TARGET_DIR:-target}/release/hwt-tools" "$DIST_BIN"
   )
+  local status=$?
+  printf 'build_with_cargo: status=%s\n' "$status" >&2
+  return "$status"
 }
 
 container_engine() {
@@ -119,10 +126,15 @@ container_engine() {
   fi
 }
 
+# Build and install the container release.
+# Parameters: none
+# Returns: zero on success or a nonzero failure status.
 build_with_container() {
+  printf 'build_with_container: parameters=none\n' >&2
   local engine
   engine="$(container_engine)" || {
     log "Neither docker nor podman is available for containerized build."
+    printf 'build_with_container: status=1\n' >&2
     return 1
   }
   log "Building with $engine ($RUST_IMAGE)…"
@@ -136,9 +148,16 @@ build_with_container() {
     "$RUST_IMAGE" \
     cargo build --release --locked --bin hwt-tools
   install -m 0755 "$TARGET_BIN" "$DIST_BIN"
+  local status=$?
+  printf 'build_with_container: status=%s\n' "$status" >&2
+  return "$status"
 }
 
+# Select a build source and report the installed executable.
+# Parameters: none
+# Returns: zero on success or a nonzero failure status.
 main() {
+  printf 'main: parameters=none\n' >&2
   if ensure_cargo_on_path; then
     build_with_cargo
   elif dist_is_fresh; then
@@ -171,6 +190,9 @@ main() {
   else
     log "Ready: $DIST_BIN"
   fi
+  local status=$?
+  printf 'main: status=%s\n' "$status" >&2
+  return "$status"
 }
 
 main "$@"
